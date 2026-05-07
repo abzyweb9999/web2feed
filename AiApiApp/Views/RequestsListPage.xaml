@@ -72,21 +72,21 @@
 
                                 <!-- Schedule Info -->
                                 <Label Grid.Row="2" Grid.Column="0"
-                                       Text="{StringFormat='Schedule: {0}', Binding Schedule}"
+                                       Text="{Binding Schedule, StringFormat='Schedule: {0}'}"
                                        FontSize="11"
                                        TextColor="{StaticResource Gray400}"
                                        Margin="0,5,0,0" />
 
                                 <!-- Last Run Info -->
                                 <Label Grid.Row="3" Grid.Column="0"
-                                       Text="{StringFormat='Last run: {0:g}', Binding LastRun}"
+                                       Text="{Binding LastRun, StringFormat='Last run: {0:g}'}"
                                        FontSize="11"
                                        TextColor="{StaticResource Gray400}"
                                        Margin="0,3,0,0" />
 
                                 <!-- Results Count -->
                                 <Label Grid.Row="3" Grid.Column="1"
-                                       Text="{StringFormat='{0} results', Binding ResultsCount}"
+                                       Text="{Binding ResultsCount, StringFormat='{0} results'}"
                                        FontSize="11"
                                        TextColor="{StaticResource Primary}"
                                        FontAttributes="Bold"

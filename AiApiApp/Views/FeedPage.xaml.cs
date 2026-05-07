@@ -46,9 +46,9 @@ public partial class FeedPage : ContentPage
 
 public class FeedItemMock
 {
-	public string SourceName { get; set; }
-	public string Title { get; set; }
-	public string Description { get; set; }
-	public string RelativeTime { get; set; }
-	public Color SourceColor { get; set; }
+	public string? SourceName { get; set; }
+	public string? Title { get; set; }
+	public string? Description { get; set; }
+	public string? RelativeTime { get; set; }
+	public Color? SourceColor { get; set; }
 }
