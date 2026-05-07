@@ -1,309 +1,183 @@
-# AI Content Extractor - Project Summary
+# AI Content Extractor — Project Summary
 
 ## 🎯 Project Overview
 
-**AI Content Extractor** is an innovative cross-platform mobile application built with .NET MAUI that transforms any website into an intelligent API using Google Gemini AI. Users can define what they want from a website, and the app automatically extracts, monitors, and delivers relevant content to a personalized news feed.
+**AI Content Extractor** (Web2Feed) is a cross-platform mobile application built with .NET MAUI that transforms any website into an intelligent API using Google Gemini AI. Users define what they want from a website in natural language, and the app automatically extracts, monitors, and delivers relevant content to a personalized news feed. When websites change, the app self-heals by asking Gemini to fix the extraction logic.
 
-## 📁 What Has Been Delivered
+## 📁 What Has Been Built
 
-### Documentation Suite (5 files)
-✅ **README.md** - Comprehensive project overview and concept
-✅ **FEATURES.md** - Detailed feature specifications (MVP + Phase 2-4)
-✅ **ARCHITECTURE.md** - Technical architecture, data models, and tech stack
-✅ **SETUP_GUIDE.md** - Implementation roadmap and next steps
-✅ **PROMPT_CONTEXT.md** - Project context (existing file)
+### Documentation (8 files)
+✅ **README.md** — Project overview, tech stack, roadmap  
+✅ **FEATURES.md** — Feature specifications with implementation status  
+✅ **ARCHITECTURE.md** — Technical architecture, data models, data flows, DI  
+✅ **SETUP_GUIDE.md** — Developer guide, remaining work, design decisions  
+✅ **PROJECT_SUMMARY.md** — This file  
+✅ **SCREEN_WALKTHROUGH.md** — UI/UX mockups and navigation flows  
+✅ **DELIVERABLES.md** — Deliverables checklist  
+✅ **PROMPT_CONTEXT.md** — AI-assistant project context  
 
-### User Interface (6 XAML screens)
-✅ **HomePage.xaml** - Dashboard with statistics and quick actions
-✅ **FeedPage.xaml** - Instagram-style results feed (pre-existing)
-✅ **RequestsListPage.xaml** - Manage all extraction requests
-✅ **AddSourcePage.xaml** - Create new extraction requests (pre-existing)
-✅ **RequestDetailsPage.xaml** - View/edit request details and history
-✅ **ResultDetailsPage.xaml** - View individual result details
+### User Interface (6 XAML screens + code-behind)
+✅ **HomePage.xaml** — Dashboard with statistics and quick actions  
+✅ **FeedPage.xaml** — Card-based results feed  
+✅ **RequestsListPage.xaml** — Manage all extraction requests  
+✅ **AddSourcePage.xaml** — Create new extraction requests  
+✅ **RequestDetailsPage.xaml** — View/edit request details and history  
+✅ **ResultDetailsPage.xaml** — View individual result details  
 
-### Data Models (4 C# classes)
-✅ **ExtractionRequest.cs** - User request configuration
-✅ **ExtractionWorkflow.cs** - AI-generated extraction rules
-✅ **ExtractionResult.cs** - Extracted content results
-✅ **ExecutionLog.cs** - Execution history and monitoring
+### MVVM ViewModels (6 C# files)
+✅ **BaseViewModel.cs** — INotifyPropertyChanged, IsBusy, ErrorMessage  
+✅ **FeedViewModel.cs** — Feed loading, favorite, mark-read  
+✅ **RequestsViewModel.cs** — Request list, delete, toggle active  
+✅ **AddRequestViewModel.cs** — Form validation, save, clear  
+✅ **RequestDetailsViewModel.cs** — Request edit, delete, execution history  
+✅ **ResultDetailsViewModel.cs** — Result details, related results, open URLs  
 
-### Navigation Structure
-✅ **AppShell.xaml** - Updated with flyout menu and routing
-✅ Code-behind files for all screens
+### Data Models (5 C# classes)
+✅ **ExtractionRequest.cs** — User request configuration  
+✅ **ExtractionWorkflow.cs** — AI-generated extraction rules (versioned)  
+✅ **ExtractionResult.cs** — Extracted content with metadata  
+✅ **ExecutionLog.cs** — Execution history and monitoring  
+✅ **RecipeResult.cs** — Legacy test model  
+
+### Data Layer (3 C# files)
+✅ **AppDatabase.cs** — SQLiteAsyncConnection, table init  
+✅ **IRepositories.cs** — Generic + domain-specific interfaces  
+✅ **Repositories.cs** — BaseRepository<T> + 4 concrete repos  
+
+### Services (5 C# files)
+✅ **DatabaseService.cs** — Repository facade  
+✅ **GeminiService.cs** — Gemini REST API client  
+✅ **GeminiIntegrationService.cs** — AI workflow generation + recovery  
+✅ **ExtractionService.cs** — Full extraction pipeline  
+🔨 **WebScrapingService.cs** — HTML fetch ✅ / Rule apply 📋 stub  
+
+### Infrastructure
+✅ **ValueConverters.cs** — 3 XAML value converters  
+✅ **AppShell.xaml(.cs)** — Flyout navigation with route registration  
+✅ **MauiProgram.cs** — DI configuration  
 
 ## 🏗️ Architecture Overview
 
 ### Three-Layer Architecture
 ```
-┌─────────────────────────────────────┐
-│    Presentation Layer (XAML/C#)    │ ← UI Screens & ViewModels
-├─────────────────────────────────────┤
-│     Domain Layer (Services)         │ ← Business Logic & Orchestration
-├─────────────────────────────────────┤
-│      Data Layer (Database)          │ ← SQLite, Repositories
-└─────────────────────────────────────┘
-       External APIs (Gemini)
+┌─────────────────────────────────────────┐
+│  Presentation Layer (XAML + ViewModels)  │ ← 6 Views, 6 ViewModels, 3 Converters
+├─────────────────────────────────────────┤
+│     Domain Layer (Services)             │ ← 5 Services (Extraction, Gemini, DB, Web)
+├─────────────────────────────────────────┤
+│      Data Layer (SQLite)                │ ← AppDatabase, 4 Repositories
+└─────────────────────────────────────────┘
+       External: Gemini REST API
 ```
 
 ### Core Workflow
 ```
 1. User Input (Website URL + Description)
    ↓
-2. Gemini generates extraction rules
+2. Save to SQLite (ExtractionRequest)
    ↓
-3. App extracts content from website
+3. Fetch HTML (WebScrapingService)
    ↓
-4. Results added to feed
+4. Gemini generates extraction rules (GeminiIntegrationService)
    ↓
-5. Scheduled re-execution monitors for updates
+5. Apply rules to HTML (WebScrapingService — stub)
    ↓
-6. Errors trigger AI-based recovery
+6. Results saved and displayed in feed
+   ↓
+7. Scheduled re-execution monitors for updates (planned)
+   ↓
+8. Errors trigger AI-based self-healing recovery
 ```
 
-## 🎨 UI/UX Highlights
+## 🛠️ Technology Stack (Actual)
 
-### Design Approach
-- **Dark Theme**: Modern, battery-efficient design
-- **Card-Based Layout**: Each result in attractive card format
-- **Mobile-First**: Optimized for touch and scrolling
-- **Accessibility**: Clear typography hierarchy and color contrast
+| Layer | Technology | Status |
+|-------|-----------|--------|
+| **Framework** | .NET MAUI (.NET 8) | ✅ |
+| **Language** | C# + XAML | ✅ |
+| **UI Pattern** | MVVM (manual INotifyPropertyChanged) | ✅ |
+| **Database** | SQLite (sqlite-net-pcl 1.9.172) | ✅ |
+| **AI API** | Google Gemini 2.5 Flash (REST) | ✅ |
+| **HTTP** | HttpClient + IHttpClientFactory | ✅ |
+| **JSON** | System.Text.Json | ✅ |
+| **HTML Parsing** | HtmlAgilityPack (1.12.4) | ✅ Installed |
+| **Scheduling** | SchedulingService | ❌ Not created |
 
-### Navigation Flow
-```
-App Launch
-  ├─ Dashboard (Home)
-  │   ├─ Create New Request button
-  │   ├─ View All Results button
-  │   └─ Recent Activity list
-  │
-  ├─ Feed (Results)
-  │   ├─ Scrollable result cards
-  │   ├─ Filter by source
-  │   └─ Share/favorite results
-  │
-  └─ Requests (Management)
-      ├─ List all requests
-      ├─ Swipe to edit/delete
-      ├─ View request details
-      ├─ See execution history
-      └─ Manual trigger extraction
-```
+## 🔄 Key Features — Status
 
-## 📊 Data Models
+### Implemented ✅
+1. **Request Management** — Create, edit, delete extraction requests with validation
+2. **AI Extraction Rules** — Gemini generates CSS-selector rules from HTML + user intent
+3. **Self-Healing Recovery** — Gemini fixes broken rules using error context
+4. **Results Feed** — Card-based scrollable feed with duplicate filtering
+5. **Result Details** — Full details with related results, confidence, metadata
+6. **Execution History** — Track all extraction attempts with status/errors/timing
+7. **Local Database** — SQLite with 4 tables, repository pattern, DatabaseService facade
+8. **MVVM Data Binding** — All views bound to ViewModels with INotifyPropertyChanged
+9. **Shell Navigation** — Flyout menu with programmatic route registration
 
-### Database Schema (NOT implementation, but what will be needed)
-```
-ExtractionRequest
-├── id (PK)
-├── websiteUrl
-├── description
-├── schedule
-├── createdAt, lastModified
-└── isActive
+### In Progress 🔨
+10. **Content Extraction** — Pipeline skeleton complete, HtmlAgilityPack installed, rule application logic pending
+11. **DI Wiring** — 3 services exist but aren't registered in MauiProgram.cs
 
-ExtractionWorkflow
-├── id (PK)
-├── requestId (FK)
-├── extractionRules (JSON)
-├── version
-└── confidenceScore
+### Planned 📋
+12. **Background Scheduling** — SchedulingService (WorkManager / native APIs)
+13. **Notifications** — Alert on new results / failures
+14. **Search/Filter** — In feed and request list
+15. **Export** — CSV, JSON, PDF output
 
-ExtractionResult
-├── id (PK)
-├── requestId (FK)
-├── extractedData (JSON)
-├── title, description, content, link
-├── extractedAt
-├── isNew, isFavorited, isRead
-└── confidenceScore
-
-ExecutionLog
-├── id (PK)
-├── requestId (FK)
-├── status (SUCCESS/FAILED/PARTIAL)
-├── errorMessage, errorStackTrace
-├── startTime, endTime
-├── resultsCount, newResultsCount
-└── workflowVersion
-```
-
-## 🔄 Key Features
-
-### MVP Features (Ready for Implementation)
-1. **Request Management** - Create, edit, delete extraction requests
-2. **AI-Powered Rules** - Gemini generates extraction rules from website + user description
-3. **Content Extraction** - App applies rules to extract structured data
-4. **Results Feed** - Instagram-style scrollable feed of results
-5. **Execution History** - Track all extraction attempts
-6. **Error Recovery** - AI updates rules when extraction fails
-
-### Planned Features (Phases 2-4)
-- Advanced filtering and search in feed
-- Multiple result formats (CSV, JSON export)
-- Custom scheduling with cron syntax
-- Cloud backup and sync
-- iOS support (ready with MAUI)
-- Machine learning optimizations
-- Workflow sharing and templates
-
-## 🛠️ Technology Stack
-
-### Framework & UI
-- **.NET MAUI** - Cross-platform (Android, iOS, macOS, Windows)
-- **XAML** - UI markup language
-- **MVVM Toolkit** - Property binding and commands
-
-### Data & Storage (to be implemented)
-- **SQLite** - Local database
-- **Entity Framework Core** - ORM
-- **Newtonsoft.Json** - Serialization
-
-### AI & APIs (to be implemented)
-- **Google Generative AI** - Gemini API
-- **HttpClient** - HTTP requests
-- **HtmlAgilityPack** - HTML parsing
-
-### Background Jobs (to be implemented)
-- **WorkManager** - Android background tasks
-- **Native APIs** - iOS background execution
-
-## 🚀 Implementation Roadmap
-
-### ✅ Completed
-- [x] Project documentation
-- [x] Architecture design
-- [x] UI/UX screens design
-- [x] Data models definition
-- [x] Navigation structure
-
-### 📋 TODO (Priority Order)
-1. **ViewModels** - Bind UI to data (3-4 files)
-2. **Database Layer** - SQLite + Entity Framework Core (4-5 files)
-3. **Services** - Extraction, Gemini, Web scraping (4-5 files)
-4. **Dependency Injection** - Wire everything together
-5. **Gemini Integration** - Implement AI communication
-6. **Web Scraping** - Implement content extraction
-7. **Background Jobs** - Schedule extractions
-8. **Error Handling** - Implement recovery mechanisms
-9. **Testing** - Unit tests and integration tests
-10. **Polish** - Performance optimization, UX refinement
-
-## 📈 Development Statistics
+## 📊 Implementation Coverage
 
 ```
-Documentation:      5 comprehensive markdown files
-UI Screens:         6 XAML + C# views
-Data Models:        4 C# classes
-Total Files:        15+ files created/updated
-Lines of Code:      ~2,500+ (including documentation)
-Development Time:   Ready for implementation
+Category                   Status      Coverage
+──────────────────────────────────────────────
+UI Screens                 ✅ Done      100%
+ViewModels                 ✅ Done      100%
+Data Models                ✅ Done      100%
+Database Layer             ✅ Done      100%
+Navigation                 ✅ Done      100%
+DI Configuration           🔨 Partial    70%  (3 services missing)
+Gemini Integration         ✅ Done      100%
+Extraction Pipeline        🔨 Partial    50%  (orchestrator done, apply stub)
+Background Scheduling      📋 Planned     0%
+──────────────────────────────────────────────
+Overall                                 ~75%
 ```
 
-## 🎯 Design Principles
+## 🚀 Remaining Work (Priority Order)
 
-### 1. **User-Centric**
-- Simple, intuitive interface
-- Natural language input (no technical knowledge needed)
-- Immediate visual feedback
+### 🔴 Critical
+1. **Register missing services in DI** — GeminiService, GeminiIntegrationService, ExtractionService
+2. **Implement `WebScrapingService.ApplyRulesAsync()`** — HtmlAgilityPack is installed, needs CSS/XPath parsing logic
 
-### 2. **AI-First**
-- Gemini handles all extraction logic
-- Automatic error recovery via AI
-- Continuous learning from failures
+### 🟠 High Priority
+3. Wire "Run Extraction Now" button to ExtractionService
+4. Wire AddSourcePage → trigger first extraction after saving
+5. Populate HomePage with real database statistics
 
-### 3. **Scalable**
-- Modular architecture
-- Repository pattern for data access
-- Service layer abstraction
+### 🟡 Medium Priority
+6. Create SchedulingService for background extractions
+7. Move API key from hardcoded string to secure storage
+8. Remove legacy files (MainPage.xaml, RecipeResult.cs)
 
-### 4. **Maintainable**
-- Clear separation of concerns
-- Well-documented code structure
-- Easy to extend with new features
-
-## 🔐 Security & Privacy
-
-### Considerations
-- API keys stored securely (not hardcoded)
-- HTTPS only for all network calls
-- HTML content sanitized before storage
-- User data stays on device (local SQLite)
-- No data sharing without user consent
-
-## 📱 Platform Support
-
-### Current
-- **Android** - Full support via MAUI
-- **Windows** - Full support via MAUI
-- **macOS** - Partial support
-- **iOS** - Ready (MAUI support)
-
-### Future
-- Web portal
-- Browser extensions
-- API for third-party integrations
-
-## 🤝 Integration Points
-
-### External Services
-- **Google Gemini API** - AI logic generation and error recovery
-- **Websites** - User-specified URLs for content extraction
-- **User Notifications** - Optional push/email alerts
-
-### Internal Layers
-- ViewModels ↔ Services (business logic)
-- Services ↔ Repositories (data access)
-- Repositories ↔ Database (persistence)
-
-## 📚 Documentation Locations
-
-| Document | Purpose |
-|----------|---------|
-| README.md | Project overview and concept |
-| FEATURES.md | Feature specifications by phase |
-| ARCHITECTURE.md | Technical design and implementation details |
-| SETUP_GUIDE.md | Implementation roadmap and next steps |
-| Models | Data structure documentation (in code) |
-| XAML Files | UI structure and layout (self-documenting) |
-
-## 🎓 Learning Resources Needed
-
-- .NET MAUI fundamentals
-- Entity Framework Core + SQLite
-- Dependency Injection in .NET
-- Async/await patterns
-- Google Gemini API
-- HtmlAgilityPack for web scraping
-
-## ✨ Key Accomplishments
-
-✅ Defined comprehensive app concept
-✅ Created professional documentation
-✅ Designed intuitive user interface
-✅ Established data model contracts
-✅ Set up navigation architecture
-✅ Provided clear implementation roadmap
-✅ Ready for development
-
-## 🎬 Next Steps
-
-1. **Review** - Verify documentation and design align with requirements
-2. **Approve** - Get sign-off on UI/UX and architecture
-3. **Implement** - Start with ViewModels and Database layer
-4. **Test** - Validate each layer with unit and integration tests
-5. **Iterate** - Refine based on feedback
-6. **Deploy** - Build for Android and iOS
+### 🟢 Lower Priority
+9. Add search/filter to FeedPage
+10. Add Polly retry policies
+11. Add push notifications
+12. Export results (CSV, JSON)
 
 ## 📝 Notes
 
-- All UI screens are designed but not yet functional (need ViewModels)
-- Data models are defined but not yet persisted (need database layer)
-- Navigation structure is ready but needs service implementation
-- Error recovery flow is documented but needs Gemini API integration
-- Background scheduling is designed but needs WorkManager/native implementation
+- All UI screens are wired to ViewModels with full data binding
+- Database is initialized on app startup via App.xaml.cs
+- Gemini API key is hardcoded (needs to move to secure config)
+- WebScrapingService can fetch HTML but cannot yet apply extraction rules
+- ExtractionService, GeminiService, and GeminiIntegrationService exist as code but aren't in the DI container
+- Models use sqlite-net-pcl attributes (auto-increment PK), not EF Core
+- No unit tests exist yet
 
 ---
 
-**Status**: ✅ Planning & Design Phase Complete
-**Next Phase**: 🔨 Implementation & Development
-**Estimated Implementation**: Ready to begin
+**Status**: 🔨 Implementation ~75% Complete  
+**Next**: Register DI services, implement rule application, wire extraction to UI  
+**Date**: May 7, 2026  

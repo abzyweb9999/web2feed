@@ -1,166 +1,141 @@
-# 📦 AI Content Extractor - Deliverables Checklist
+# 📦 AI Content Extractor — Deliverables Checklist
 
 ## ✅ Complete Documentation Suite
 
 ### Core Documentation
-- [x] **README.md** - Project overview, features, use cases, tech stack
-- [x] **FEATURES.md** - Detailed feature specifications for all phases
-- [x] **ARCHITECTURE.md** - Technical design, data models, workflows
-- [x] **SETUP_GUIDE.md** - Implementation roadmap and developer guide
-- [x] **PROJECT_SUMMARY.md** - Executive overview and status
-- [x] **SCREEN_WALKTHROUGH.md** - UI/UX detailed screens and flows
+- [x] **README.md** — Project overview, features, tech stack, roadmap
+- [x] **FEATURES.md** — Detailed feature specifications with implementation status
+- [x] **ARCHITECTURE.md** — Technical design, data models, data flows, DI config
+- [x] **SETUP_GUIDE.md** — Implementation guide, remaining work, design decisions
+- [x] **PROJECT_SUMMARY.md** — Executive overview and current status
+- [x] **SCREEN_WALKTHROUGH.md** — UI/UX detailed screen mockups and navigation flows
+- [x] **PROMPT_CONTEXT.md** — AI-assistant project context
+- [x] **DELIVERABLES.md** — This file
 
-**Documentation Files: 6 comprehensive markdown files**
+**Documentation Files: 8 markdown files**
 
 ---
 
-## ✅ User Interface Screens (XAML + C#)
+## ✅ User Interface (6 XAML Views + 6 Code-Behind = 12 files)
 
 ### Implemented Screens
 
 #### Primary Navigation
-- [x] **HomePage.xaml** + HomePage.xaml.cs
+- [x] **HomePage.xaml** + .xaml.cs
   - Dashboard with statistics
-  - Quick action buttons
-  - Recent activity list
-  
-- [x] **FeedPage.xaml** (enhanced)
-  - Instagram-style results feed
-  - Result cards with source info
-  - Share and open buttons
+  - Quick action buttons (Create New Request, View All Results)
+  - Recent activity section
 
-- [x] **RequestsListPage.xaml** + RequestsListPage.xaml.cs
+- [x] **FeedPage.xaml** + .xaml.cs
+  - Card-based results feed
+  - Source info and timestamps
+  - Bound to FeedViewModel
+
+- [x] **RequestsListPage.xaml** + .xaml.cs
   - List of all extraction requests
-  - Swipe actions (edit, delete)
-  - Status indicators
-  - Results count display
+  - Status indicators (Active/Paused)
+  - Active/total count display
+  - Bound to RequestsViewModel
 
 #### Actions & Details
-- [x] **AddSourcePage.xaml** (enhanced)
-  - Create new extraction requests
+- [x] **AddSourcePage.xaml** + .xaml.cs
   - URL input with validation
   - Goal/description editor
   - Schedule selector
+  - Bound to AddRequestViewModel
 
-- [x] **RequestDetailsPage.xaml** + RequestDetailsPage.xaml.cs
+- [x] **RequestDetailsPage.xaml** + .xaml.cs
   - Edit request configuration
-  - View extraction rules
-  - Execution history
-  - Manual trigger option
+  - Execution history list
+  - Results count and success count
+  - Status indicator with relative time
+  - Bound to RequestDetailsViewModel
 
-- [x] **ResultDetailsPage.xaml** + ResultDetailsPage.xaml.cs
+- [x] **ResultDetailsPage.xaml** + .xaml.cs
   - Full result details
-  - Additional fields display
-  - Metadata and confidence scores
+  - Additional dynamic fields
+  - Confidence score with color coding
   - Related results section
-  - Share/favorite actions
-
-**UI Screens: 6 XAML views + 6 C# code-behind files (12 total)**
-
----
-
-## ✅ Data Models (C# Classes)
-
-### Core Models
-- [x] **ExtractionRequest.cs**
-  - Stores user request configuration
-  - URL, description, schedule, timestamps
-  
-- [x] **ExtractionWorkflow.cs**
-  - AI-generated extraction rules
-  - Versioning for error recovery
-  - Confidence scoring
-
-- [x] **ExtractionResult.cs**
-  - Extracted content from website
-  - Title, description, link, image
-  - Read/favorite/duplicate status
-  - Confidence scoring
-
-- [x] **ExecutionLog.cs**
-  - Execution history tracking
-  - Status, errors, performance metrics
-  - Used for monitoring and debugging
-
-**Data Models: 4 fully documented C# classes**
+  - Share/favorite/open actions
+  - Bound to ResultDetailsViewModel
 
 ---
 
-## ✅ Navigation & Configuration
+## ✅ MVVM ViewModels (6 files)
 
-- [x] **AppShell.xaml** (updated)
-  - Flyout menu navigation
-  - Dashboard, Feed, Requests tabs
-  - Route registration for all screens
-  
-- [x] **AppShell.xaml.cs**
-  - Navigation logic
-  - Shell configuration
+- [x] **BaseViewModel.cs**
+  - INotifyPropertyChanged implementation
+  - IsBusy/IsNotBusy, Title, ErrorMessage/HasError
+  - SetProperty<T> helper
 
-**Navigation: Complete app shell setup**
+- [x] **FeedViewModel.cs**
+  - LoadResults, ToggleFavorite, MarkRead commands
+  - Filters duplicates, sorts newest first
+  - IsEmpty state
 
----
+- [x] **RequestsViewModel.cs**
+  - LoadRequests, DeleteRequest, ToggleActive commands
+  - ActiveCount, TotalCount properties
 
-## 🎨 Design Documentation
+- [x] **AddRequestViewModel.cs**
+  - URL validation (http/https)
+  - Save with CanExecute binding
+  - Clear form action
+  - SaveSucceeded flag for navigation
 
-### UI/UX Specifications
-- [x] Modern dark theme design system
-- [x] Color palette and typography guidelines
-- [x] Component library (cards, buttons, frames)
-- [x] Accessibility standards
-- [x] Mobile-first responsive design
+- [x] **RequestDetailsViewModel.cs**
+  - Load by ID with results and execution logs
+  - Save, Delete, ToggleActive commands
+  - Computed properties: Status, StatusColor, LastRunRelative
 
-### User Flows
-- [x] Complete app navigation flow
-- [x] Feature workflow diagrams
-- [x] Data flow diagrams
-- [x] Error recovery flow
-- [x] Screen-by-screen walkthrough
-
----
-
-## 🏗️ Architecture Documentation
-
-### Technical Design
-- [x] Three-layer architecture (Presentation, Domain, Data)
-- [x] MVVM pattern specification
-- [x] Repository pattern design
-- [x] Service layer design
-- [x] Dependency injection setup
-
-### Data Layer
-- [x] Complete database schema
-- [x] Entity relationships
-- [x] Index strategy
-- [x] Data persistence approach
-
-### Integration Design
-- [x] Gemini API integration flow
-- [x] Error recovery mechanism
-- [x] Background job scheduling
-- [x] External service integration points
+- [x] **ResultDetailsViewModel.cs**
+  - Load by ID with source request and siblings
+  - Dynamic additional fields (FieldItem list)
+  - Related results (max 5, same request)
+  - Auto mark-as-read on load
+  - ToggleFavorite, OpenSource, OpenOriginal commands
 
 ---
 
-## 📋 Development Roadmap
+## ✅ Data Models (5 C# Classes)
 
-### Completed Phase ✅
-- [x] Requirements analysis
-- [x] Architecture design
-- [x] UI/UX design
-- [x] Data model design
-- [x] Navigation structure
-- [x] Comprehensive documentation
+- [x] **ExtractionRequest.cs** — URL, description, schedule, timestamps, active status, notes
+- [x] **ExtractionWorkflow.cs** — Extraction rules JSON, version, confidence, AI response
+- [x] **ExtractionResult.cs** — Extracted data, title/desc/content/link/image, read/favorite/duplicate, tags
+- [x] **ExecutionLog.cs** — Status, errors, timing, counts, retry info, HTTP status code
+- [x] **RecipeResult.cs** — Legacy test model (Gemini experiment)
 
-### Next Steps (Ready to Implement)
-1. **ViewModels** - Create MVVM binding layer
-2. **Database** - Implement SQLite + EF Core
-3. **Services** - Implement business logic
-4. **Gemini Integration** - Connect to AI API
-5. **Web Scraping** - Implement extraction engine
-6. **Background Jobs** - Schedule extractions
-7. **Testing** - Unit and integration tests
-8. **Optimization** - Performance tuning
+---
+
+## ✅ Data Layer (3 files)
+
+- [x] **AppDatabase.cs** — SQLiteAsyncConnection, table creation
+- [x] **IRepositories.cs** — 4 repository interfaces (generic + domain-specific)
+- [x] **Repositories.cs** — BaseRepository<T> + 4 concrete implementations
+
+**Database**: SQLite via sqlite-net-pcl (NOT Entity Framework Core)
+
+---
+
+## ✅ Services (5 files)
+
+- [x] **DatabaseService.cs** — Facade over 4 repositories, InitialiseAsync
+- [x] **GeminiService.cs** — Low-level REST API client (Gemini 2.5 Flash)
+- [x] **GeminiIntegrationService.cs** — Prompt templates, workflow generation, error recovery
+- [x] **ExtractionService.cs** — Full extraction pipeline orchestrator
+- [x] **WebScrapingService.cs** — HTML fetch ✅ / Rule application 📋 stub
+
+**⚠️ Note**: GeminiService, GeminiIntegrationService, and ExtractionService exist as code but are NOT yet registered in DI (MauiProgram.cs)
+
+---
+
+## ✅ Supporting Infrastructure
+
+- [x] **Converters/ValueConverters.cs** — 3 XAML value converters
+- [x] **App.xaml(.cs)** — Application class with DB initialization on startup
+- [x] **AppShell.xaml(.cs)** — Flyout navigation with 3 main routes + 3 detail routes
+- [x] **MauiProgram.cs** — DI configuration (data, HTTP, ViewModels, Views)
+- [x] **MainPage.xaml(.cs)** — Legacy template page (unused)
 
 ---
 
@@ -168,40 +143,68 @@
 
 ### Files Summary
 ```
-Total Files Created:     13
-Documentation Files:     6
-UI Screens (XAML):       6
-Code-Behind (C#):        6
-Data Models (C#):        4
-Navigation (XAML/C#):    2
-Configuration Files:     0
-
-Total Lines of Code:     ~2,500+
-  - Documentation:       ~1,200 lines
-  - XAML UI:            ~800 lines
-  - C# Code:            ~500 lines
+Total Source Files:       36
+Documentation Files:       8  (.md)
+UI Screens (XAML):         7  (6 app screens + 1 legacy MainPage)
+Code-Behind (C#):          7
+ViewModels (C#):           6
+Data Models (C#):          5
+Data Layer (C#):           3
+Services (C#):             5
+Converters (C#):           1
+App Config (XAML/C#):      6  (App, AppShell, MauiProgram, .csproj)
 ```
 
-### Coverage
+### NuGet Packages
 ```
-UI Screens:              100% (6/6 screens)
-Data Models:             100% (4/4 entities)
-Navigation:              100% (complete)
-Documentation:           100% (6 guides)
-Architecture:            100% (planned)
-Implementation Status:    0% (ready to start)
+Installed:                 5
+  - Microsoft.Maui.Controls
+  - Microsoft.Maui.Controls.Compatibility
+  - Microsoft.Extensions.Logging.Debug 8.0.1
+  - sqlite-net-pcl 1.9.172
+  - SQLitePCLRaw.bundle_green 2.1.8
+  - Microsoft.Extensions.Http 8.0.1
+
+Not Yet Installed:
+  - HtmlAgilityPack 1.12.4 (✅ installed)
+  - Polly (optional, for retry policies)
+```
+
+### Implementation Coverage
+```
+UI Screens:              100%  (6/6 screens)
+ViewModels:              100%  (6/6 — all wired)
+Data Models:             100%  (5/5 entities)
+Database Layer:          100%  (AppDatabase + 4 repos)
+Navigation:              100%  (Shell + routes)
+DI Configuration:         70%  (3 services missing)
+Gemini Integration:      100%  (generate + recover)
+Extraction Pipeline:      50%  (orchestrator done, rule application stub)
+Background Scheduling:     0%  (not started)
+Overall:                 ~75%
 ```
 
 ---
 
-## 🎯 What You Can Do Now
+## 🔨 Remaining Work
 
-✅ **Review the documentation** - Understand the complete concept
-✅ **View the UI designs** - See all screen layouts and flows
-✅ **Understand the data model** - Know what will be stored
-✅ **Follow the architecture** - Ready to implement services
-✅ **Use the roadmap** - Follow the implementation steps
-✅ **Start development** - Begin with ViewModels
+### Must Do
+1. Register GeminiService, GeminiIntegrationService, ExtractionService in DI
+2. Implement WebScrapingService.ApplyRulesAsync() (HtmlAgilityPack ✅ installed)
+3. Wire "Run Extraction Now" button to ExtractionService
+4. Wire AddSourcePage → trigger first extraction after save
+
+### Should Do
+5. Create SchedulingService for background extractions
+6. Populate HomePage dashboard with real DB statistics
+7. Move API key to secure storage
+8. Remove legacy MainPage.xaml and RecipeResult.cs
+
+### Nice to Have
+9. Add search/filter to FeedPage
+10. Add Polly retry policies
+11. Add notifications
+12. Export results (CSV, JSON)
 
 ---
 
@@ -215,34 +218,23 @@ Implementation Status:    0% (ready to start)
 /SETUP_GUIDE.md
 /PROJECT_SUMMARY.md
 /SCREEN_WALKTHROUGH.md
+/PROMPT_CONTEXT.md
 /DELIVERABLES.md (this file)
 ```
 
-### UI Screens
-```
-/AiApiApp/Views/
-  ├── HomePage.xaml(.cs)
-  ├── FeedPage.xaml(.cs)
-  ├── RequestsListPage.xaml(.cs)
-  ├── AddSourcePage.xaml(.cs)
-  ├── RequestDetailsPage.xaml(.cs)
-  └── ResultDetailsPage.xaml(.cs)
-```
-
-### Data Models
-```
-/AiApiApp/Models/
-  ├── ExtractionRequest.cs
-  ├── ExtractionWorkflow.cs
-  ├── ExtractionResult.cs
-  └── ExecutionLog.cs
-```
-
-### Navigation
+### Source Code
 ```
 /AiApiApp/
-  ├── AppShell.xaml
-  └── AppShell.xaml.cs
+  ├── Views/           (6 XAML + 6 C# = 12 files)
+  ├── ViewModels/      (6 C# files)
+  ├── Models/          (5 C# files)
+  ├── Data/            (3 C# files)
+  ├── Services/        (5 C# files)
+  ├── Converters/      (1 C# file)
+  ├── App.xaml(.cs)
+  ├── AppShell.xaml(.cs)
+  ├── MainPage.xaml(.cs)  ← legacy
+  └── MauiProgram.cs
 ```
 
 ---
@@ -252,32 +244,15 @@ Implementation Status:    0% (ready to start)
 | Document | Purpose |
 |----------|---------|
 | [README.md](README.md) | Project overview |
-| [FEATURES.md](FEATURES.md) | Feature list by phase |
+| [FEATURES.md](FEATURES.md) | Feature list with implementation status |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Technical design |
-| [SETUP_GUIDE.md](SETUP_GUIDE.md) | Developer guide |
-| [SCREEN_WALKTHROUGH.md](SCREEN_WALKTHROUGH.md) | UI walkthrough |
+| [SETUP_GUIDE.md](SETUP_GUIDE.md) | Developer guide & remaining work |
+| [SCREEN_WALKTHROUGH.md](SCREEN_WALKTHROUGH.md) | UI mockups |
 | [PROJECT_SUMMARY.md](PROJECT_SUMMARY.md) | Status overview |
 
 ---
 
-## 🚀 Ready to Implement!
-
-All planning, design, and documentation is complete. The project is ready for:
-
-1. **Code Implementation** - Start with ViewModels and Services
-2. **Integration Testing** - Connect layers together
-3. **API Integration** - Add Gemini AI
-4. **Database Setup** - SQLite implementation
-5. **Beta Testing** - Test with real websites
-6. **Deployment** - Build for Android/iOS
-
----
-
-**Status**: ✅ Design & Planning Complete
-**Next**: 🔨 Implementation Ready
+**Status**: 🔨 Implementation ~75% Complete
+**Next**: Register missing DI services, implement rule application
 **Date**: May 7, 2026
-**Version**: 1.0 - Architecture & Design
-
----
-
-Generated with AI assistance. Ready for development team to implement.
+**Version**: 2.0 — Post-implementation audit

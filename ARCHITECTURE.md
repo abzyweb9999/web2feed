@@ -1,320 +1,324 @@
-# Architecture - AI Content Extractor
+# Architecture — AI Content Extractor (Web2Feed)
 
 The application follows a modular, layered architecture designed to handle dynamic web extraction and AI-driven automation using .NET MAUI for cross-platform support (Android, iOS, macOS, Windows).
 
-## Project Structure
+## Project Structure (Actual)
 
 ```
 AiApiApp/
-├── Models/                          # Data models
-│   ├── ExtractionRequest.cs
-│   ├── ExtractionWorkflow.cs
-│   ├── ExtractionResult.cs
-│   └── ExecutionLog.cs
-├── Services/                        # Business logic layer
-│   ├── ExtractionService.cs
-│   ├── GeminiIntegrationService.cs
-│   ├── WebScrapingService.cs
-│   ├── SchedulingService.cs
-│   └── DatabaseService.cs
-├── Views/                           # UI Layer (XAML)
-│   ├── MainFeedView.xaml
-│   ├── RequestsListView.xaml
-│   ├── AddRequestView.xaml
-│   └── RequestDetailsView.xaml
-├── ViewModels/                      # MVVM ViewModels
-│   ├── FeedViewModel.cs
-│   ├── RequestsViewModel.cs
-│   ├── AddRequestViewModel.cs
-│   └── BaseViewModel.cs
-├── Data/                            # Database layer
-│   ├── AppDatabase.cs
-│   ├── Repositories/
-│   │   ├── RequestRepository.cs
-│   │   ├── ResultRepository.cs
-│   │   └── WorkflowRepository.cs
-│   └── Migrations/
-├── App.xaml(.cs)                    # Application class
-├── AppShell.xaml                    # Navigation shell
-└── MauiProgram.cs                   # DI and startup configuration
+├── Models/                              # Data models (SQLite entities)
+│   ├── ExtractionRequest.cs             #   User request configuration
+│   ├── ExtractionWorkflow.cs            #   AI-generated extraction rules
+│   ├── ExtractionResult.cs              #   Extracted content results
+│   ├── ExecutionLog.cs                  #   Execution history/monitoring
+│   └── RecipeResult.cs                  #   Legacy Gemini test model
+├── Data/                                # Database layer (sqlite-net-pcl)
+│   ├── AppDatabase.cs                   #   SQLite connection + table creation
+│   ├── IRepositories.cs                 #   Repository interfaces (4 repos)
+│   └── Repositories.cs                  #   Concrete repo implementations
+├── Services/                            # Business logic layer
+│   ├── DatabaseService.cs               #   Facade over all 4 repositories
+│   ├── GeminiService.cs                 #   Low-level Gemini REST API client
+│   ├── GeminiIntegrationService.cs      #   Domain-level AI integration
+│   ├── ExtractionService.cs             #   Orchestrator (full pipeline)
+│   └── WebScrapingService.cs            #   HTML fetching + rule stub
+├── ViewModels/                          # MVVM ViewModels
+│   ├── BaseViewModel.cs                 #   INotifyPropertyChanged base
+│   ├── FeedViewModel.cs                 #   Feed page bindings
+│   ├── RequestsViewModel.cs             #   Requests list bindings
+│   ├── AddRequestViewModel.cs           #   New request form logic
+│   ├── RequestDetailsViewModel.cs       #   Request detail/edit logic
+│   └── ResultDetailsViewModel.cs        #   Result detail view logic
+├── Views/                               # UI Layer (XAML + code-behind)
+│   ├── HomePage.xaml(.cs)               #   Dashboard with quick actions
+│   ├── FeedPage.xaml(.cs)               #   Card-based results feed
+│   ├── RequestsListPage.xaml(.cs)       #   Manage extraction requests
+│   ├── AddSourcePage.xaml(.cs)          #   Create new request wizard
+│   ├── RequestDetailsPage.xaml(.cs)     #   Request details/edit/history
+│   └── ResultDetailsPage.xaml(.cs)      #   Single result details
+├── Converters/                          # XAML value converters
+│   └── ValueConverters.cs               #   BoolToColor, StatusToColor
+├── App.xaml(.cs)                        # Application class (DB init)
+├── AppShell.xaml(.cs)                   # Shell navigation + routing
+├── MainPage.xaml(.cs)                   # Legacy template page (unused)
+└── MauiProgram.cs                       # DI and startup configuration
 ```
 
 ## Core Architecture Layers
 
 ### 1. Presentation Layer (MVVM)
 **Responsibility**: Display data and capture user interactions
+**Status**: ✅ Implemented
 
 **Components**:
-- **Views**: XAML UI definitions (MainFeedView, AddRequestView, etc.)
-- **ViewModels**: Handle state, commands, and business logic orchestration
-- **Bindings**: MVVM Toolkit INotifyPropertyChanged for data binding
+- **Views**: 6 XAML UI screens with code-behind for DI and lifecycle
+- **ViewModels**: 6 ViewModels (1 base + 5 domain) with INotifyPropertyChanged
+- **Converters**: 3 value converters (BoolToActiveColor, BoolToActiveStatus, StatusToColor)
+- **Bindings**: Manual INotifyPropertyChanged (not MVVM Toolkit source generators)
 
 **Key Views**:
-- `MainFeedView`: Instagram-style scrollable feed of extracted results
-- `RequestsListView`: Manage all extraction requests
-- `AddRequestView`: Wizard for creating new requests
-- `RequestDetailsView`: View/edit single request configuration
+- `HomePage`: Dashboard with statistics and quick action buttons
+- `FeedPage`: Card-based scrollable feed of extracted results
+- `RequestsListPage`: Manage all extraction requests with swipe actions
+- `AddSourcePage`: Wizard for creating new requests with URL validation
+- `RequestDetailsPage`: View/edit single request configuration and execution history
+- `ResultDetailsPage`: Full result details with related results and metadata
 
 ### 2. Domain Layer (Business Logic)
-**Responsibility**: Core business logic and data validation
+**Responsibility**: Core business logic, AI integration, and orchestration
+**Status**: ✅ Mostly implemented (WebScrapingService rule application is stub)
 
 **Services**:
 
-**ExtractionService** (Orchestrator)
-- Main coordination point for extractions
-- Calls WebScrapingService to fetch content
-- Calls GeminiIntegrationService for rules
-- Saves results via ResultRepository
-- Manages error recovery workflow
+**ExtractionService** (Orchestrator) — `IExtractionService`
+- Full pipeline: fetch HTML → get/generate workflow → apply rules → persist results
+- Creates ExecutionLog entries with timing, counts, and error info
+- Triggers error recovery via GeminiIntegrationService
+- Updates request LastRun timestamp after each run
 
-**GeminiIntegrationService** (AI Integration)
-- Send requests: `{ url, htmlContent, userDescription, previousRules?, error? }`
-- Receive responses: Extraction rules in JSON format
-- Handle API errors with retry policies
-- Generate rules on first run, update rules on failures
+**GeminiIntegrationService** (AI Integration) — `IGeminiIntegrationService`
+- `GenerateWorkflowAsync()`: Creates extraction rules from HTML + user intent
+- `RecoverWorkflowAsync()`: Fixes broken rules using error context
+- Prompt templates with HTML truncation (15–20K chars)
+- Strips markdown fences from Gemini responses
+- Parses confidence scores from JSON responses
 
-**WebScrapingService** (Content Extraction)
-- Fetch website content via HttpClient
-- Parse HTML using HtmlAgilityPack
-- Apply extraction rules (CSS selectors, XPath, regex)
-- Transform and format extracted data
-- Handle timeouts and network errors
+**GeminiService** (Low-level API Client) — no interface
+- Direct HTTP POST to Gemini REST API (gemini-2.5-flash model)
+- `GenerateTextAsync()`: Basic text prompt → string response
+- `GenerateStructuredContentAsync<T>()`: JSON schema-constrained responses
+- Response parsing: extracts text from `candidates[0].content.parts[0].text`
 
-**SchedulingService** (Background Jobs)
-- Register extraction jobs with WorkManager (Android)
-- Support schedules: hourly, daily, weekly, custom cron
-- Trigger ExtractionService at scheduled times
-- Respect battery/network constraints
+**WebScrapingService** (Content Extraction) — `IWebScrapingService`
+- `FetchHtmlAsync()`: ✅ Implemented (HttpClient via IHttpClientFactory, 30s timeout)
+- `ApplyRulesAsync()`: 🔨 Stub — returns empty list (HtmlAgilityPack installed, logic pending)
+
+**DatabaseService** (Repository Facade) — `IDatabaseService`
+- Aggregates all 4 repositories under one interface
+- Provides `InitialiseAsync()` to create SQLite tables on startup
+
+**NOT YET IMPLEMENTED**:
+- `SchedulingService` — Background job scheduling (WorkManager / native APIs)
 
 ### 3. Data Layer (Persistence)
 **Responsibility**: Manage all data storage and retrieval
+**Status**: ✅ Implemented
 
-**Repositories** (Repository Pattern):
-- `RequestRepository`: CRUD for ExtractionRequest
-- `ResultRepository`: Store and query ExtractionResult
-- `WorkflowRepository`: Manage ExtractionWorkflow versions
-- `LogRepository`: Track ExecutionLog history
+**Database**: SQLite via `sqlite-net-pcl` (NOT Entity Framework Core)
+- `AppDatabase.cs`: Manages SQLiteAsyncConnection, creates tables on startup
+- Database file: `aiapi.db3` in `FileSystem.AppDataDirectory`
+- Tables created via `CreateTableAsync<T>()` — no manual migrations
 
-**Database** (SQLite via Entity Framework Core):
-- Embedded SQLite database
-- Automatic migrations
-- Foreign key constraints
-- Indexes on frequently queried columns (RequestId, ExtractedAt)
+**Repositories** (Repository Pattern with generic base):
+- `BaseRepository<T>`: Generic CRUD (GetAll, GetById, Add, Update, Delete)
+- `RequestRepository`: + `GetActiveAsync()` — active requests only
+- `ResultRepository`: + `GetByRequestIdAsync()`, `GetUnreadAsync()`
+- `WorkflowRepository`: + `GetActiveByRequestIdAsync()` — latest active workflow
+- `LogRepository`: + `GetByRequestIdAsync()` — logs per request
 
-**Models**:
+**Models** (SQLite entities):
 ```
 ExtractionRequest
-├── id (PK)
-├── websiteUrl
-├── description (user's intent)
-├── schedule (cron expression)
-├── createdAt
-├── isActive
+├── Id (PK, auto-increment)
+├── WebsiteUrl
+├── Description (user's intent)
+├── Schedule (cron/simple: "daily", "hourly", etc.)
+├── CreatedAt, LastModified, LastRun
+├── IsActive
+└── Notes (optional)
 
 ExtractionWorkflow
-├── id (PK)
-├── requestId (FK)
-├── extractionRules (JSON)
-├── version
-├── updatedAt
+├── Id (PK)
+├── RequestId (FK → ExtractionRequest)
+├── ExtractionRules (JSON — CSS selectors, XPath, etc.)
+├── Version (incremented on recovery)
+├── AiResponse (raw Gemini response, for debugging)
+├── LastErrorInfo (error context for recovery)
+├── CreatedAt, UpdatedAt
+├── ConfidenceScore (0–100)
+└── IsActive
 
 ExtractionResult
-├── id (PK)
-├── requestId (FK)
-├── extractedData (JSON)
-├── extractedAt
-├── isNew
-├── isFavorited
+├── Id (PK)
+├── RequestId (FK → ExtractionRequest)
+├── ExtractedData (JSON — raw extracted key-value data)
+├── Title, Description, Content, Link, ImageUrl
+├── RawHtmlSnapshot (optional, for debugging)
+├── ExtractedAt
+├── IsNew, IsFavorited, IsRead
+├── ConfidenceScore (0–100)
+├── IsDuplicate, DuplicateOfId
+├── Tags, UserNotes
+└── (no FK constraints — sqlite-net-pcl limitation)
 
 ExecutionLog
-├── id (PK)
-├── requestId (FK)
-├── status (SUCCESS, FAILED, PARTIAL)
-├── error
-├── startTime
-├── endTime
+├── Id (PK)
+├── RequestId (FK → ExtractionRequest)
+├── Status ("SUCCESS" | "FAILED" | "PARTIAL")
+├── ErrorMessage, ErrorStackTrace
+├── StartTime, EndTime, DurationMs (computed)
+├── ResultsCount, NewResultsCount
+├── IsScheduled (auto vs manual)
+├── WorkflowVersion
+├── RetryCount, ErrorRecoveryTriggered
+├── Notes, ResponseSizeBytes, HttpStatusCode
 ```
 
 ## Data Flows
 
 ### Create New Request
 ```
-User enters URL + Description
+User enters URL + Description + Schedule
     ↓
-AddRequestViewModel.SaveRequest()
+AddRequestViewModel.SaveAsync()
+    ├─ Validates URL (must be http/https)
+    ├─ Creates ExtractionRequest object
+    └─ RequestRepository.AddAsync() → SQLite
     ↓
-RequestRepository.AddAsync() → SQLite
-    ↓
-ExtractionService.ExecuteFirstExtraction()
-    ├─ WebScrapingService.FetchContent(url)
-    ├─ GeminiIntegrationService.GenerateRules(html, description)
-    ├─ WorkflowRepository.AddAsync()
-    └─ [Proceed to extraction]
+SaveSucceeded = true → View navigates back
 ```
 
-### Scheduled Extraction
+### Extraction Pipeline (ExtractionService.RunAsync)
 ```
-SchedulingService triggers job
-    ↓
-ExtractionService.Execute(requestId)
-    ├─ WebScrapingService.FetchContent()
-    ├─ WorkflowRepository.Get() [load cached rules]
-    ├─ WebScrapingService.ApplyRules()
-    ├─ ResultRepository.AddAsync()
-    └─ FeedViewModel notified via INotifyPropertyChanged
-        ↓
-    MainFeedView re-renders with new results
+ExtractionService.RunAsync(request)
+    ├─ WebScrapingService.FetchHtmlAsync(url)     → raw HTML
+    ├─ WorkflowRepository.GetActiveByRequestId()  → cached rules?
+    │   └─ if null: GeminiIntegration.GenerateWorkflowAsync()
+    │                WorkflowRepository.AddAsync()
+    ├─ WebScrapingService.ApplyRulesAsync()        → [stub]
+    ├─ foreach raw result:
+    │   └─ ResultRepository.AddAsync(ExtractionResult)
+    ├─ LogRepository.AddAsync(ExecutionLog)
+    └─ RequestRepository.UpdateAsync(request.LastRun)
 ```
 
-### Error Recovery
+### Error Recovery (Self-Healing)
 ```
-Extraction fails → Exception thrown
+Extraction fails → ExtractionService catches exception
     ↓
-ExecutionLog.AddAsync(error)
+ExecutionLog saved with Status=FAILED
     ↓
-GeminiIntegrationService.UpdateRules(
-    requestId,
-    originalDescription,
-    previousError,
-    errorDetails
-)
-    ↓
-WorkflowRepository.UpdateAsync() [new rules version]
-    ↓
-ExtractionService.Retry()
-    ↓
-[Continue extraction with updated rules]
+ExtractionService.RecoverAsync()
+    ├─ WorkflowRepository.GetActiveByRequestId()
+    ├─ Deactivate broken workflow (IsActive=false)
+    ├─ WebScrapingService.FetchHtmlAsync() → fresh HTML
+    ├─ GeminiIntegration.RecoverWorkflowAsync(
+    │       request, brokenWorkflow, failedLog, html)
+    └─ WorkflowRepository.AddAsync(recoveredWorkflow)
+        → new version, IsActive=true
 ```
 
 ### Feed Display
 ```
-User opens MainFeedView
+User opens FeedPage
     ↓
-FeedViewModel.LoadResults()
+FeedViewModel.LoadResultsAsync()
     ↓
-ResultRepository.GetAllOrderedByDateAsync()
+DatabaseService.Results.GetAllAsync()
     ↓
-ObservableCollection populated
+Filter: !IsDuplicate, OrderByDescending(ExtractedAt)
     ↓
-Binding engine renders items
-    ↓
-User scrolls → Virtual scrolling loads more
+ObservableCollection<ExtractionResult> → XAML binding
 ```
 
-## Dependency Injection (DI)
-
-**Configured in**: MauiProgram.cs
+## Dependency Injection (MauiProgram.cs — Actual)
 
 ```csharp
-builder
-    .AddScoped<IExtractionService, ExtractionService>()
-    .AddScoped<IGeminiService, GeminiIntegrationService>()
-    .AddScoped<IWebScrapingService, WebScrapingService>()
-    .AddScoped<ISchedulingService, SchedulingService>()
-    // Repositories
-    .AddScoped<IRequestRepository, RequestRepository>()
-    .AddScoped<IResultRepository, ResultRepository>()
-    // Database
-    .AddScoped<AppDatabase>()
-    // ViewModels
-    .AddScoped<FeedViewModel>()
-    .AddScoped<RequestsViewModel>()
-    // Views
-    .AddScoped<MainFeedView>()
-    .AddScoped<RequestsListView>()
+// ── Data Layer ──────────────────────────────────────────
+builder.Services.AddSingleton<AppDatabase>(_ =>
+    new AppDatabase(Path.Combine(FileSystem.AppDataDirectory, "aiapi.db3")));
+
+builder.Services.AddSingleton<IRequestRepository,  RequestRepository>();
+builder.Services.AddSingleton<IResultRepository,   ResultRepository>();
+builder.Services.AddSingleton<IWorkflowRepository, WorkflowRepository>();
+builder.Services.AddSingleton<ILogRepository,      LogRepository>();
+builder.Services.AddSingleton<IDatabaseService,    DatabaseService>();
+
+// ── HTTP / Scraping ─────────────────────────────────────
+builder.Services.AddHttpClient("scraper");
+builder.Services.AddSingleton<IWebScrapingService, WebScrapingService>();
+
+// ── ViewModels ──────────────────────────────────────────
+builder.Services.AddTransient<FeedViewModel>();
+builder.Services.AddTransient<RequestsViewModel>();
+builder.Services.AddTransient<AddRequestViewModel>();
+builder.Services.AddTransient<RequestDetailsViewModel>();
+builder.Services.AddTransient<ResultDetailsViewModel>();
+
+// ── Views ───────────────────────────────────────────────
+builder.Services.AddTransient<HomePage>();
+builder.Services.AddTransient<FeedPage>();
+builder.Services.AddTransient<RequestsListPage>();
+builder.Services.AddTransient<AddSourcePage>();
+builder.Services.AddTransient<RequestDetailsPage>();
+builder.Services.AddTransient<ResultDetailsPage>();
 ```
+
+**⚠️ NOT YET REGISTERED** (exist as code but not in DI):
+- `GeminiService`
+- `IGeminiIntegrationService` / `GeminiIntegrationService`
+- `IExtractionService` / `ExtractionService`
 
 ## Navigation Architecture
 
 **AppShell.xaml** defines:
 ```
-├── FlyoutItem (Main)
-│   └── Tab: Feed
-│   └── Tab: Requests
-└── Flyout menu:
-    ├── Add Request
-    ├── Settings
-    └── About
+├── FlyoutItem: Dashboard
+│   └── ShellContent → HomePage (Route: "home")
+├── FlyoutItem: Feed
+│   └── ShellContent → FeedPage (Route: "feed")
+├── FlyoutItem: Requests
+│   └── ShellContent → RequestsListPage (Route: "requests")
+└── Registered Routes (AppShell.xaml.cs):
+    ├── AddSourcePage
+    ├── RequestDetailsPage
+    └── ResultDetailsPage
 ```
 
-Routes:
-- `/feed` → MainFeedView
-- `/requests` → RequestsListView
-- `/request/add` → AddRequestView
-- `/request/{id}` → RequestDetailsView
-- `/result/{id}` → ResultDetailsView
+Navigation uses `///` absolute routing prefix for Shell navigation.
 
-## Tech Stack
+## Tech Stack (Actual)
 
-| Layer | Technology | Purpose |
-|-------|-----------|---------|
-| **UI Framework** | .NET MAUI | Cross-platform (Android, iOS, macOS, Windows) |
-| **UI Markup** | XAML | Declarative UI |
-| **UI Patterns** | MVVM Toolkit | Property binding, commands |
-| **Database** | SQLite + EF Core | Local data persistence |
-| **JSON** | Newtonsoft.Json | Serialization |
-| **HTTP** | HttpClient | Network requests |
-| **HTML Parsing** | HtmlAgilityPack | CSS/XPath selectors |
-| **AI API** | Google.GenerativeAI | Gemini integration |
-| **Resilience** | Polly | Retry/timeout policies |
-| **Scheduling** | Native APIs | Background job execution |
+| Layer | Technology | Package | Status |
+|-------|-----------|---------|--------|
+| **UI Framework** | .NET MAUI (.NET 8) | Microsoft.Maui.Controls | ✅ Installed |
+| **UI Markup** | XAML | (built-in) | ✅ |
+| **UI Pattern** | MVVM (manual INotifyPropertyChanged) | (hand-rolled) | ✅ |
+| **Database** | SQLite | sqlite-net-pcl 1.9.172 | ✅ Installed |
+| **SQLite Native** | SQLitePCLRaw | SQLitePCLRaw.bundle_green 2.1.8 | ✅ Installed |
+| **HTTP Factory** | IHttpClientFactory | Microsoft.Extensions.Http 8.0.1 | ✅ Installed |
+| **AI API** | Google Gemini (REST) | Direct HttpClient (no SDK) | ✅ Working |
+| **HTML Parsing** | HtmlAgilityPack | HtmlAgilityPack 1.12.4 | ✅ Installed |
+| **Resilience** | Polly | — | ❌ Not installed |
+| **JSON** | System.Text.Json | (built-in) | ✅ |
 
 ## Error Handling Strategy
 
-### Network/Timeout Errors
+### Current Implementation
+- **ExtractionService**: Try/catch around full pipeline, logs to ExecutionLog
+- **ViewModels**: Try/catch with `ErrorMessage` property for UI display
+- **GeminiService**: Logs HTTP errors to Console, returns null on failure
+- **WebScrapingService**: `EnsureSuccessStatusCode()` throws on HTTP errors
+
+### Planned (Phase 3)
 - Retry with exponential backoff (Polly)
-- Max 3 retries with 1s, 2s, 4s delays
-- Log failures to ExecutionLog
-
-### Gemini API Errors
-- Rate limit (429) → Queue for later retry
-- Invalid input → Log and notify user in UI
-- Connection error → Retry with backoff
-
-### Extraction Errors
-- CSS selector not found → Trigger error recovery
-- Empty results → Mark as partial, log warning
-- Timeout during parsing → Fallback to simpler selectors
-
-### Database Errors
-- Constraint violation → Log error, skip record
-- Deadlock → Retry transaction
-- Disk full → Show user notification
-
-## Performance Optimizations
-
-1. **Virtual Scrolling**: MainFeedView loads items on-demand
-2. **Database Indexing**: Indexes on (RequestId, ExtractedAt)
-3. **Result Caching**: Keep results in memory (paginated)
-4. **Lazy Loading**: Load extraction workflows on demand
-5. **Batch Operations**: Batch multiple result inserts
-6. **Connection Pooling**: Reuse SqliteConnection instances
-7. **Concurrent Limits**: Max 2 concurrent extractions to avoid resource exhaustion
+- Rate limit handling (429 → queue for retry)
+- Timeout policies for HTML fetching
+- Batch result insertion
 
 ## Security Considerations
 
-1. **API Key Storage**: Use secure configuration, never hardcode
-2. **HTTPS Only**: All HTTP requests must use HTTPS
-3. **Input Validation**: Validate URLs before requests
-4. **HTML Sanitization**: Remove scripts before storing HTML
-5. **Dependency Updates**: Regular NuGet package updates
-6. **User Privacy**: Don't share extracted data without consent
+1. **API Key**: Currently hardcoded in GeminiService.cs — needs to move to secure storage
+2. **HTTPS Only**: All HTTP requests use HTTPS
+3. **Input Validation**: URL validation in AddRequestViewModel (http/https scheme check)
+4. **HTML Truncation**: Gemini prompts truncate HTML to 15–20K chars to avoid abuse
 
-## Deployment & Distribution
+## Performance Optimizations
 
-### Android
-- Target API 31+
-- Build as AAP for Google Play
-- Requires Gemini API key in app config
-
-### iOS
-- Target iOS 14+
-- Build for App Store
-- Same API key configuration
-
-### Beta Testing
-- Use AppCenter or TestFlight for distribution
-- Collect crash logs and feedback
+1. **Singleton Repositories**: Data layer uses Singleton lifetime (shared connection)
+2. **Transient ViewModels**: Fresh VM instances per page navigation
+3. **Database Init on Startup**: Tables created once via `App.xaml.cs`
+4. **HTML Truncation**: Limits context sent to Gemini API
 
 ## Future Enhancements
 
@@ -323,3 +327,4 @@ Routes:
 - API endpoint for third-party integration
 - Advanced filtering in feed (by date, source, etc.)
 - Export results (CSV, JSON, PDF)
+- SchedulingService for background extractions

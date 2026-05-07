@@ -1,7 +1,8 @@
-﻿<?xml version = "1.0" encoding = "UTF-8" ?>
+<?xml version = "1.0" encoding = "UTF-8" ?>
 <Application xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:AiApiApp"
+             xmlns:conv="clr-namespace:AiApiApp.Converters"
              x:Class="AiApiApp.App">
     <Application.Resources>
         <ResourceDictionary>
@@ -9,6 +10,12 @@
                 <ResourceDictionary Source="Resources/Styles/Colors.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Styles.xaml" />
             </ResourceDictionary.MergedDictionaries>
+
+            <!-- Value converters available to all pages -->
+            <conv:BoolToActiveColorConverter  x:Key="BoolToActiveColor" />
+            <conv:BoolToActiveStatusConverter x:Key="BoolToActiveStatus" />
+            <conv:StatusToColorConverter      x:Key="StatusToColor" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
+

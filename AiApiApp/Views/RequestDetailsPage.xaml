@@ -8,17 +8,30 @@
     <ScrollView>
         <VerticalStackLayout Padding="20" Spacing="20">
 
+            <!-- Loading / Error Banner -->
+            <ActivityIndicator IsRunning="{Binding IsBusy}"
+                               IsVisible="{Binding IsBusy}"
+                               Color="{StaticResource Primary}" />
+            <Frame IsVisible="{Binding HasError}"
+                   BackgroundColor="#C41D3B"
+                   BorderColor="Transparent"
+                   Padding="12,8"
+                   CornerRadius="8">
+                <Label Text="{Binding ErrorMessage}"
+                       TextColor="White"
+                       FontSize="13" />
+            </Frame>
+
             <!-- Website URL Section -->
             <VerticalStackLayout Spacing="10">
                 <Label Text="WEBSITE URL"
-                       FontSize="12"
-                       FontAttributes="Bold"
+                       FontSize="12" FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
                 <Frame Padding="15,0" HeightRequest="50"
                        BackgroundColor="{StaticResource SurfaceElevated}"
                        BorderColor="{StaticResource Gray200}"
                        CornerRadius="10">
-                    <Entry x:Name="UrlEntry"
+                    <Entry Text="{Binding Request.WebsiteUrl}"
                            Placeholder="https://example.com"
                            PlaceholderColor="{StaticResource Gray400}"
                            TextColor="{StaticResource Gray950}"
@@ -27,17 +40,16 @@
                 </Frame>
             </VerticalStackLayout>
 
-            <!-- Description Section -->
+            <!-- Description / Goal Section -->
             <VerticalStackLayout Spacing="10">
                 <Label Text="YOUR GOAL"
-                       FontSize="12"
-                       FontAttributes="Bold"
+                       FontSize="12" FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
                 <Frame Padding="15,10"
                        BackgroundColor="{StaticResource SurfaceElevated}"
                        BorderColor="{StaticResource Gray200}"
                        CornerRadius="10">
-                    <Editor x:Name="DescriptionEditor"
+                    <Editor Text="{Binding Request.Description}"
                             Placeholder="What do you want to extract?"
                             PlaceholderColor="{StaticResource Gray400}"
                             TextColor="{StaticResource Gray950}"
@@ -49,21 +61,18 @@
             <!-- Schedule Section -->
             <VerticalStackLayout Spacing="10">
                 <Label Text="SCHEDULE"
-                       FontSize="12"
-                       FontAttributes="Bold"
+                       FontSize="12" FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
-                <Picker x:Name="SchedulePicker"
-                        Title="Select interval"
+                <Picker Title="Select interval"
                         BackgroundColor="{StaticResource SurfaceElevated}"
                         TextColor="{StaticResource Gray950}"
-                        TitleColor="{StaticResource Gray500}">
+                        TitleColor="{StaticResource Gray500}"
+                        SelectedItem="{Binding Request.Schedule}">
                     <Picker.ItemsSource>
                         <x:Array Type="{x:Type x:String}">
-                            <x:String>Every 1 hour</x:String>
-                            <x:String>Every 6 hours</x:String>
-                            <x:String>Daily</x:String>
-                            <x:String>Weekly</x:String>
-                            <x:String>Never (Manual only)</x:String>
+                            <x:String>hourly</x:String>
+                            <x:String>daily</x:String>
+                            <x:String>weekly</x:String>
                         </x:Array>
                     </Picker.ItemsSource>
                 </Picker>
@@ -72,8 +81,7 @@
             <!-- Status Section -->
             <VerticalStackLayout Spacing="10">
                 <Label Text="STATUS"
-                       FontSize="12"
-                       FontAttributes="Bold"
+                       FontSize="12" FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
                 <Frame Padding="15,10"
                        BackgroundColor="{StaticResource SurfaceElevated}"
@@ -81,9 +89,7 @@
                        CornerRadius="10">
                     <Grid ColumnDefinitions="Auto, *, Auto">
                         <BoxView Grid.Column="0"
-                                 WidthRequest="12"
-                                 HeightRequest="12"
-                                 CornerRadius="6"
+                                 WidthRequest="12" HeightRequest="12" CornerRadius="6"
                                  BackgroundColor="{Binding StatusColor}"
                                  VerticalOptions="Center" />
                         <Label Grid.Column="1"
@@ -100,30 +106,6 @@
                 </Frame>
             </VerticalStackLayout>
 
-            <!-- Extraction Rules Section -->
-            <VerticalStackLayout Spacing="10">
-                <Label Text="EXTRACTION RULES"
-                       FontSize="12"
-                       FontAttributes="Bold"
-                       TextColor="{StaticResource SecondaryDarkText}" />
-                <Frame Padding="15,10"
-                       BackgroundColor="{StaticResource SurfaceElevated}"
-                       BorderColor="{StaticResource Gray200}"
-                       CornerRadius="10">
-                    <VerticalStackLayout Spacing="8">
-                        <Label Text="{Binding RuleCount, StringFormat='Version {0}'}"
-                               FontSize="12"
-                               TextColor="{StaticResource Gray600}" />
-                        <Label Text="{Binding RulesLastUpdated, StringFormat='Updated: {0:g}'}"
-                               FontSize="11"
-                               TextColor="{StaticResource Gray500}" />
-                        <Label Text="AI-generated extraction rules are automatically applied"
-                               FontSize="11"
-                               TextColor="{StaticResource Gray500}" />
-                    </VerticalStackLayout>
-                </Frame>
-            </VerticalStackLayout>
-
             <!-- Results Count -->
             <Frame Padding="15,10"
                    BackgroundColor="{StaticResource SurfaceElevated}"
@@ -135,7 +117,7 @@
                            TextColor="{StaticResource Gray900}"
                            FontSize="14" />
                     <Label Grid.Column="1"
-                           Text="{Binding ResultsCount, StringFormat='{0}'}"
+                           Text="{Binding ResultsCount}"
                            TextColor="{StaticResource Primary}"
                            FontSize="18"
                            FontAttributes="Bold" />
@@ -145,8 +127,7 @@
             <!-- Execution History -->
             <VerticalStackLayout Spacing="10">
                 <Label Text="RECENT EXECUTIONS"
-                       FontSize="12"
-                       FontAttributes="Bold"
+                       FontSize="12" FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
                 <CollectionView ItemsSource="{Binding ExecutionHistory}" SelectionMode="None">
                     <CollectionView.ItemTemplate>
@@ -159,10 +140,11 @@
                                     <BoxView Grid.Column="0"
                                              WidthRequest="4"
                                              HorizontalOptions="Start"
-                                             BackgroundColor="{Binding StatusColor}"
+                                             BackgroundColor="{Binding Status,
+                                                 Converter={StaticResource StatusToColor}}"
                                              CornerRadius="2" />
                                     <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                        <Label Text="{Binding ExecutedAt, StringFormat='{0:g}'}"
+                                        <Label Text="{Binding StartTime, StringFormat='{0:g}'}"
                                                FontSize="12"
                                                TextColor="{StaticResource Gray900}"
                                                FontAttributes="Bold" />
@@ -171,7 +153,7 @@
                                                TextColor="{StaticResource Gray500}" />
                                     </VerticalStackLayout>
                                     <Label Grid.Column="2"
-                                           Text="{Binding ResultsFound, StringFormat='{0} items'}"
+                                           Text="{Binding ResultsCount, StringFormat='{0} items'}"
                                            FontSize="11"
                                            TextColor="{StaticResource Primary}"
                                            VerticalOptions="Center" />
@@ -190,6 +172,7 @@
                         FontAttributes="Bold"
                         HeightRequest="50"
                         CornerRadius="10"
+                        IsEnabled="{Binding IsNotBusy}"
                         Clicked="OnSaveClicked" />
 
                 <Button Text="Run Extraction Now"
@@ -198,6 +181,7 @@
                         FontAttributes="Bold"
                         HeightRequest="50"
                         CornerRadius="10"
+                        IsEnabled="{Binding IsNotBusy}"
                         Clicked="OnRunExtractionClicked" />
 
                 <Button Text="Delete Request"

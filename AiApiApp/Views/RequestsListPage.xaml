@@ -5,7 +5,7 @@
              Title="My Requests"
              BackgroundColor="{StaticResource OffBlack}">
 
-    <Grid RowDefinitions="Auto, *">
+    <Grid RowDefinitions="Auto, Auto, *">
 
         <!-- Header -->
         <VerticalStackLayout Grid.Row="0" Padding="20,10" Spacing="5">
@@ -18,46 +18,96 @@
                    TextColor="{StaticResource Gray600}" />
         </VerticalStackLayout>
 
+        <!-- Loading / Error Banner -->
+        <VerticalStackLayout Grid.Row="1" Padding="20,0" Spacing="4">
+            <ActivityIndicator IsRunning="{Binding IsBusy}"
+                               IsVisible="{Binding IsBusy}"
+                               Color="{StaticResource Primary}" />
+            <Frame IsVisible="{Binding HasError}"
+                   BackgroundColor="#C41D3B"
+                   BorderColor="Transparent"
+                   Padding="12,8"
+                   CornerRadius="8">
+                <Label Text="{Binding ErrorMessage}"
+                       TextColor="White"
+                       FontSize="13" />
+            </Frame>
+        </VerticalStackLayout>
+
         <!-- Requests List -->
-        <CollectionView Grid.Row="1" x:Name="RequestsList" Margin="10,0">
+        <CollectionView Grid.Row="2"
+                        ItemsSource="{Binding Requests}"
+                        Margin="10,0">
+
+            <!-- Empty State -->
+            <CollectionView.EmptyView>
+                <VerticalStackLayout Padding="30" Spacing="20"
+                                     VerticalOptions="Center"
+                                     HorizontalOptions="Center">
+                    <Label Text="No requests yet"
+                           FontSize="24"
+                           FontAttributes="Bold"
+                           TextColor="{StaticResource Gray950}"
+                           HorizontalTextAlignment="Center" />
+                    <Label Text="Create your first extraction request to get started"
+                           FontSize="14"
+                           TextColor="{StaticResource Gray600}"
+                           HorizontalTextAlignment="Center" />
+                    <Button Text="Create Request"
+                            BackgroundColor="{StaticResource Primary}"
+                            TextColor="{StaticResource White}"
+                            FontAttributes="Bold"
+                            HeightRequest="50"
+                            CornerRadius="10"
+                            Clicked="OnCreateClicked" />
+                </VerticalStackLayout>
+            </CollectionView.EmptyView>
+
             <CollectionView.ItemTemplate>
                 <DataTemplate>
                     <SwipeView>
+                        <!-- Swipe left → Delete (confirmation handled in code-behind) -->
                         <SwipeView.RightItems>
-                            <SwipeItemView Command="{Binding EditCommand}" BackgroundColor="#E67E22">
-                                <Label Text="Edit" TextColor="{StaticResource White}" FontAttributes="Bold"
-                                       VerticalOptions="Center" HorizontalOptions="Center" />
-                            </SwipeItemView>
-                            <SwipeItemView Command="{Binding DeleteCommand}" BackgroundColor="#C41D3B">
-                                <Label Text="Delete" TextColor="{StaticResource White}" FontAttributes="Bold"
-                                       VerticalOptions="Center" HorizontalOptions="Center" />
-                            </SwipeItemView>
+                            <SwipeItem Text="Delete"
+                                       BackgroundColor="#C41D3B"
+                                       Clicked="OnSwipeDeleteClicked"
+                                       CommandParameter="{Binding .}" />
                         </SwipeView.RightItems>
 
+                        <!-- Card with tap-to-detail -->
                         <Frame Margin="0,10"
                                Padding="15"
                                HasShadow="True"
                                CornerRadius="15"
                                BackgroundColor="{StaticResource SurfaceElevated}"
                                BorderColor="{StaticResource Gray200}">
-                            <Grid RowDefinitions="Auto, Auto, Auto, Auto" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <Frame.GestureRecognizers>
+                                <TapGestureRecognizer
+                                    Tapped="OnRequestTapped"
+                                    CommandParameter="{Binding .}" />
+                            </Frame.GestureRecognizers>
+
+                            <Grid RowDefinitions="Auto, Auto, Auto, Auto"
+                                  ColumnDefinitions="*,Auto"
+                                  ColumnSpacing="10">
 
                                 <!-- URL -->
-                                <HorizontalStackLayout Grid.Row="0" Grid.Column="0" Spacing="10">
-                                    <Label Text="{Binding WebsiteUrl}"
-                                           FontSize="14"
-                                           FontAttributes="Bold"
-                                           TextColor="{StaticResource Gray950}"
-                                           LineBreakMode="TailTruncation" />
-                                </HorizontalStackLayout>
+                                <Label Grid.Row="0" Grid.Column="0"
+                                       Text="{Binding WebsiteUrl}"
+                                       FontSize="14"
+                                       FontAttributes="Bold"
+                                       TextColor="{StaticResource Gray950}"
+                                       LineBreakMode="TailTruncation" />
 
-                                <!-- Status Badge -->
+                                <!-- Active / Paused Badge -->
                                 <Frame Grid.Row="0" Grid.Column="1"
                                        Padding="8,3"
                                        CornerRadius="5"
                                        BorderColor="Transparent"
-                                       BackgroundColor="{Binding StatusColor}">
-                                    <Label Text="{Binding Status}"
+                                       BackgroundColor="{Binding IsActive,
+                                           Converter={StaticResource BoolToActiveColor}}">
+                                    <Label Text="{Binding IsActive,
+                                               Converter={StaticResource BoolToActiveStatus}}"
                                            FontSize="11"
                                            TextColor="{StaticResource White}"
                                            FontAttributes="Bold" />
@@ -72,28 +122,20 @@
                                        LineBreakMode="TailTruncation"
                                        Margin="0,8,0,0" />
 
-                                <!-- Schedule Info -->
+                                <!-- Schedule -->
                                 <Label Grid.Row="2" Grid.Column="0"
                                        Text="{Binding Schedule, StringFormat='Schedule: {0}'}"
                                        FontSize="11"
                                        TextColor="{StaticResource Gray500}"
                                        Margin="0,5,0,0" />
 
-                                <!-- Last Run Info -->
+                                <!-- Last Run -->
                                 <Label Grid.Row="3" Grid.Column="0"
-                                       Text="{Binding LastRun, StringFormat='Last run: {0:g}'}"
+                                       Text="{Binding LastRun, StringFormat='Last run: {0:g}',
+                                              FallbackValue='Last run: never'}"
                                        FontSize="11"
                                        TextColor="{StaticResource Gray500}"
                                        Margin="0,3,0,0" />
-
-                                <!-- Results Count -->
-                                <Label Grid.Row="3" Grid.Column="1"
-                                       Text="{Binding ResultsCount, StringFormat='{0} results'}"
-                                       FontSize="11"
-                                       TextColor="{StaticResource Primary}"
-                                       FontAttributes="Bold"
-                                       VerticalOptions="End"
-                                       HorizontalOptions="End" />
 
                             </Grid>
                         </Frame>
@@ -102,33 +144,8 @@
             </CollectionView.ItemTemplate>
         </CollectionView>
 
-        <!-- Empty State -->
-        <VerticalStackLayout Grid.Row="1"
-                             IsVisible="{Binding IsEmpty}"
-                             Padding="30"
-                             Spacing="20"
-                             VerticalOptions="Center"
-                             HorizontalOptions="Center">
-            <Label Text="No requests yet"
-                   FontSize="24"
-                   FontAttributes="Bold"
-                   TextColor="{StaticResource Gray950}"
-                   HorizontalTextAlignment="Center" />
-            <Label Text="Create your first extraction request to get started"
-                   FontSize="14"
-                   TextColor="{StaticResource Gray600}"
-                   HorizontalTextAlignment="Center" />
-            <Button Text="Create Request"
-                    BackgroundColor="{StaticResource Primary}"
-                    TextColor="{StaticResource White}"
-                    FontAttributes="Bold"
-                    HeightRequest="50"
-                    CornerRadius="10"
-                    Clicked="OnCreateClicked" />
-        </VerticalStackLayout>
-
         <!-- Floating Add Button -->
-        <Button Grid.Row="1"
+        <Button Grid.Row="2"
                 Text="+"
                 FontSize="30"
                 FontAttributes="Bold"

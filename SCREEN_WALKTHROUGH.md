@@ -1,4 +1,6 @@
-# AI Content Extractor - Screen Walkthrough
+# AI Content Extractor — Screen Walkthrough
+
+> **Implementation Status**: All 6 screens below are fully implemented as XAML views with code-behind and ViewModels wired via DI.
 
 ## App Flow Visualization
 
@@ -40,24 +42,35 @@
         │              • Results Count
         │
         └─→ RESULTS FEED
-             • Instagram-style cards
+             • Card-based results
              • Source indicator
              • Extraction time
-             • View original button
-             • Share/Save buttons
+             • Favorite/read actions
              ↓
              Click Card
              ↓
              RESULT DETAILS
              • Full content
-             • Metadata
+             • Metadata + confidence
              • Related results
-             • Share/Favorite actions
+             • Share/Favorite/Open actions
 ```
+
+## Actual Implementation
+
+| Screen | XAML File | ViewModel | Navigation |
+|--------|-----------|-----------|------------|
+| Dashboard | HomePage.xaml | (static) | FlyoutItem "home" |
+| Feed | FeedPage.xaml | FeedViewModel | FlyoutItem "feed" |
+| Requests | RequestsListPage.xaml | RequestsViewModel | FlyoutItem "requests" |
+| Add Request | AddSourcePage.xaml | AddRequestViewModel | Registered route |
+| Request Details | RequestDetailsPage.xaml | RequestDetailsViewModel | Registered route |
+| Result Details | ResultDetailsPage.xaml | ResultDetailsViewModel | Registered route |
 
 ## Screen Details
 
 ### 1️⃣ HOME SCREEN (Dashboard)
+**File**: `Views/HomePage.xaml` | **ViewModel**: None (static layout)
 ```
 ╔════════════════════════════════════════════════╗
 ║ Welcome back!                                   ║
@@ -87,8 +100,10 @@
 ║                                                ║
 ╚════════════════════════════════════════════════╝
 ```
+**Note**: Statistics are currently static placeholder values. Need to wire to database queries.
 
 ### 2️⃣ FEED SCREEN (Results)
+**File**: `Views/FeedPage.xaml` | **ViewModel**: `FeedViewModel`
 ```
 ╔════════════════════════════════════════════════╗
 ║ Your Feed                                       ║
@@ -119,14 +134,12 @@
 ║ │ View Source      [Share]               │    ║
 ║ └────────────────────────────────────────┘    ║
 ║                                                ║
-║ ┌────────────────────────────────────────┐    ║
-║ │ [+] Floating button to add new request │    ║
-║ └────────────────────────────────────────┘    ║
-║                                                ║
 ╚════════════════════════════════════════════════╝
 ```
+**Bindings**: Results → ObservableCollection<ExtractionResult>, ToggleFavorite, MarkRead commands
 
 ### 3️⃣ REQUESTS LIST SCREEN
+**File**: `Views/RequestsListPage.xaml` | **ViewModel**: `RequestsViewModel`
 ```
 ╔════════════════════════════════════════════════╗
 ║ Extraction Requests                            ║
@@ -140,8 +153,6 @@
 ║ │                                        │    ║
 ║ │ Schedule: Every 1 hour                │    ║
 ║ │ Last run: 2 mins ago          5 results     ║
-║ │                              [SWIPE→]    ║
-║ │                         [Edit] [Delete]     ║
 ║ └────────────────────────────────────────┘    ║
 ║                                                ║
 ║ ┌────────────────────────────────────────┐    ║
@@ -151,8 +162,6 @@
 ║ │                                        │    ║
 ║ │ Schedule: Daily                        │    ║
 ║ │ Last run: 3 hours ago         2 results     ║
-║ │                              [SWIPE→]    ║
-║ │                         [Edit] [Delete]     ║
 ║ └────────────────────────────────────────┘    ║
 ║                                                ║
 ║ ┌────────────────────────────────────────┐    ║
@@ -162,8 +171,6 @@
 ║ │                                        │    ║
 ║ │ Schedule: Weekly                       │    ║
 ║ │ Last run: 5 days ago          0 results     ║
-║ │                              [SWIPE→]    ║
-║ │                      [Resume] [Delete]     ║
 ║ └────────────────────────────────────────┘    ║
 ║                                                ║
 ║ ┌────────────────────────────────────────┐    ║
@@ -172,8 +179,11 @@
 ║                                                ║
 ╚════════════════════════════════════════════════╝
 ```
+**Bindings**: Requests → ObservableCollection<ExtractionRequest>, DeleteRequest, ToggleActive commands  
+**Converters**: BoolToActiveColorConverter, BoolToActiveStatusConverter
 
 ### 4️⃣ ADD NEW REQUEST SCREEN
+**File**: `Views/AddSourcePage.xaml` | **ViewModel**: `AddRequestViewModel`
 ```
 ╔════════════════════════════════════════════════╗
 ║ Connect to the Web                             ║
@@ -197,7 +207,7 @@
 ║ CHECK INTERVAL                                 ║
 ║ ┌──────┐┌──────┐┌──────┐┌──────┐            ║
 ║ │Every ││Every ││      ││      │            ║
-║ │  1   ││  6   ││Daily ││Weekly           ║
+║ │  1   ││  6   ││Daily ││Weekly│            ║
 ║ │hour  ││hours ││      ││      │            ║
 ║ │ [✓] ││      ││      ││      │            ║
 ║ └──────┘└──────┘└──────┘└──────┘            ║
@@ -209,8 +219,11 @@
 ║                                                ║
 ╚════════════════════════════════════════════════╝
 ```
+**Bindings**: WebsiteUrl, Description, Schedule, Notes, SaveCommand (with CanExecute validation)  
+**Validation**: URL must be http/https, URL and description must be non-empty
 
 ### 5️⃣ REQUEST DETAILS SCREEN
+**File**: `Views/RequestDetailsPage.xaml` | **ViewModel**: `RequestDetailsViewModel`
 ```
 ╔════════════════════════════════════════════════╗
 ║ Request Details                                ║
@@ -257,8 +270,11 @@
 ║                                                ║
 ╚════════════════════════════════════════════════╝
 ```
+**Bindings**: Request properties, Results collection, ExecutionHistory, ResultsCount, Status, StatusColor, LastRunRelative  
+**Converters**: StatusToColorConverter for execution history items
 
 ### 6️⃣ RESULT DETAILS SCREEN
+**File**: `Views/ResultDetailsPage.xaml` | **ViewModel**: `ResultDetailsViewModel`
 ```
 ╔════════════════════════════════════════════════╗
 ║ Result Details                                 ║
@@ -277,10 +293,8 @@
 ║ │ efficient for production use...      │     ║
 ║ └──────────────────────────────────────┘     ║
 ║                                                ║
-║ AUTHOR                                         ║
-║ ┌──────────────────────────────────────┐     ║
-║ │ John Smith                           │     ║
-║ └──────────────────────────────────────┘     ║
+║ ADDITIONAL FIELDS                              ║
+║ (dynamic — CONTENT, LINK, TAGS, NOTES)         ║
 ║                                                ║
 ║ METADATA                                       ║
 ║ Extracted: 5/7/2026 10:45 PM | Status: New   ║
@@ -298,56 +312,53 @@
 ║                                                ║
 ╚════════════════════════════════════════════════╝
 ```
+**Bindings**: ResultTitle, Description, ExtractedAt, Status, StatusColor, ConfidenceScore, ConfidenceColor, SourceName, SourceColor, AdditionalFields, RelatedResults  
+**Actions**: ToggleFavorite, OpenSource, OpenOriginal, RelatedResultSelected (navigates to another ResultDetailsPage)
 
 ## Color Legend
 
 ```
 🔘 Status Indicators:
-   🟢 Active/Success
+   🟢 Active/Success  (#4CAF50)
    🔵 Neutral/Info
-   🟡 Warning/Attention
-   🔴 Error/Failed
+   🟡 Warning/Attention  (#FF9800)
+   🔴 Error/Failed  (#F44336)
    ⚫ Completed/History
-   ⚪ Pending/Inactive
+   ⚪ Pending/Inactive  (#9E9E9E)
 ```
 
 ## Navigation Shortcuts
 
 ```
 From Dashboard:
-  • Tap "Create New Request" → Add Source Screen
-  • Tap "View All Results" → Feed Screen
-  • Tap "Requests" (menu) → Requests List
+  • Tap "Create New Request" → AddSourcePage (///AddSourcePage)
+  • Tap "View All Results" → FeedPage (///feed)
+  • Tap "Requests" (flyout) → RequestsListPage
 
 From Feed:
-  • Tap result card → Result Details
-  • Tap any result → Result Details
-  • Tap "+" button → Add Source
+  • Tap result card → ResultDetailsPage?resultId={id}
 
 From Requests List:
-  • Tap request card → Request Details
-  • Swipe right → Edit/Delete menu
-  • Tap "+" button → Add Source
+  • Tap request card → RequestDetailsPage?requestId={id}
+  • Tap "+" button → AddSourcePage
 
 From Request Details:
-  • Tap "Save Changes" → Save & return
-  • Tap "Run Extraction" → Start extraction
-  • Tap "Delete" → Confirm & return to list
+  • Tap "Save Changes" → Save & stay
+  • Tap "Run Extraction" → (not yet wired)
+  • Tap "Delete" → Delete & navigate back
 
 From Result Details:
-  • Tap "Share" → Share dialog
-  • Tap "Save" → Add to favorites
-  • Tap "Open" → Open in browser
-  • Tap related result → Navigate to it
+  • Tap "Favorite" → Toggle favorite
+  • Tap "Open" → Open URL in browser
+  • Tap related result → Navigate to ResultDetailsPage
 ```
 
 ---
 
 **UI/UX Design Notes:**
-- All screens follow Material Design 3 guidelines
-- Dark theme optimized for battery usage and nighttime use
-- Card-based layouts promote easy scanning
+- All screens use a dark theme with dark blue/near-black backgrounds
+- Card-based layouts with rounded corners and elevated surfaces
 - Clear visual hierarchy with typography and spacing
-- Consistent color coding for status and actions
-- Accessible touch targets (minimum 48x48 dp)
-- Responsive design for various screen sizes
+- Status color coding via value converters (BoolToActiveColor, StatusToColor)
+- Accessible touch targets
+- Responsive design via MAUI layout system

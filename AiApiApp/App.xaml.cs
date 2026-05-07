@@ -1,12 +1,18 @@
-﻿namespace AiApiApp
+using AiApiApp.Services;
+
+namespace AiApiApp
 {
     public partial class App : Application
     {
-        public App()
+        public App(IDatabaseService db)
         {
             InitializeComponent();
+
+            // Initialise SQLite tables before any page loads
+            db.InitialiseAsync().GetAwaiter().GetResult();
 
             MainPage = new AppShell();
         }
     }
 }
+

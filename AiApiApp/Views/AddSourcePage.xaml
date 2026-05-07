@@ -7,95 +7,111 @@
 
     <ScrollView>
         <VerticalStackLayout Padding="30" Spacing="25">
-            
+
             <!-- Icon/Header -->
-            <Image Source="web_search_icon.png" 
-                   HeightRequest="80" 
-                   HorizontalOptions="Center" 
+            <Image Source="web_search_icon.png"
+                   HeightRequest="80"
+                   HorizontalOptions="Center"
                    Margin="0,20,0,0" />
-            
+
             <VerticalStackLayout Spacing="5" HorizontalOptions="Center">
-                <Label Text="Connect to the Web" 
-                       FontSize="24" 
-                       FontAttributes="Bold" 
-                       TextColor="{StaticResource Gray950}" 
+                <Label Text="Connect to the Web"
+                       FontSize="24"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource Gray950}"
                        HorizontalTextAlignment="Center" />
-                <Label Text="Tell AI what to watch for on any website" 
-                       FontSize="14" 
-                       TextColor="{StaticResource Gray600}" 
+                <Label Text="Tell AI what to watch for on any website"
+                       FontSize="14"
+                       TextColor="{StaticResource Gray600}"
                        HorizontalTextAlignment="Center" />
             </VerticalStackLayout>
 
-            <!-- URL Input -->
+            <!-- Error Banner (shown when ViewModel has an error) -->
+            <Frame IsVisible="{Binding HasError}"
+                   BackgroundColor="#C41D3B"
+                   BorderColor="Transparent"
+                   Padding="12,8"
+                   CornerRadius="8">
+                <Label Text="{Binding ErrorMessage}"
+                       TextColor="White"
+                       FontSize="13" />
+            </Frame>
+
+            <!-- URL Input — bound to WebsiteUrl -->
             <VerticalStackLayout Spacing="10">
-                <Label Text="WEBSITE URL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}" />
+                <Label Text="WEBSITE URL" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
                 <Frame Padding="15,0" HeightRequest="50"
                        BackgroundColor="{StaticResource SurfaceElevated}"
                        BorderColor="{StaticResource Gray200}"
                        CornerRadius="10">
-                    <Entry Placeholder="https://example.com/news" 
+                    <Entry Placeholder="https://example.com/news"
                            PlaceholderColor="{StaticResource Gray400}"
                            TextColor="{StaticResource Gray950}"
+                           Text="{Binding WebsiteUrl}"
+                           Keyboard="Url"
+                           ReturnType="Next"
                            VerticalOptions="Center" />
                 </Frame>
             </VerticalStackLayout>
 
-            <!-- Goal Input -->
+            <!-- Goal Input — bound to Description -->
             <VerticalStackLayout Spacing="10">
-                <Label Text="YOUR GOAL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}" />
+                <Label Text="YOUR GOAL" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
                 <Frame Padding="15,5" HeightRequest="120"
                        BackgroundColor="{StaticResource SurfaceElevated}"
                        BorderColor="{StaticResource Gray200}"
                        CornerRadius="10">
-                    <Editor Placeholder="I want to know about new news entries with a title and date..." 
+                    <Editor Placeholder="I want to know about new news entries with a title and date..."
                             PlaceholderColor="{StaticResource Gray400}"
                             TextColor="{StaticResource Gray950}"
+                            Text="{Binding Description}"
                             AutoSize="Disabled" />
                 </Frame>
-                <Label Text="Tip: Be specific about what info you want to extract." 
-                       FontSize="11" 
+                <Label Text="Tip: Be specific about what info you want to extract."
+                       FontSize="11"
                        TextColor="{StaticResource Gray500}" />
             </VerticalStackLayout>
 
-            <!-- Interval Picker -->
+            <!-- Interval Picker — bound to Schedule -->
             <VerticalStackLayout Spacing="10">
-                <Label Text="CHECK INTERVAL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}" />
-                <HorizontalStackLayout Spacing="10">
-                    <!-- Selected chip uses Primary -->
-                    <Frame Padding="10,5"
-                           BackgroundColor="{StaticResource Primary}"
-                           CornerRadius="5"
-                           BorderColor="Transparent">
-                        <Label Text="Every 1 hour" TextColor="{StaticResource White}" FontAttributes="Bold" />
-                    </Frame>
-                    <Frame Padding="10,5"
-                           BackgroundColor="{StaticResource SurfaceElevated}"
-                           CornerRadius="5"
-                           BorderColor="{StaticResource Gray300}">
-                        <Label Text="Every 6 hours" TextColor="{StaticResource Gray600}" />
-                    </Frame>
-                    <Frame Padding="10,5"
-                           BackgroundColor="{StaticResource SurfaceElevated}"
-                           CornerRadius="5"
-                           BorderColor="{StaticResource Gray300}">
-                        <Label Text="Daily" TextColor="{StaticResource Gray600}" />
-                    </Frame>
-                </HorizontalStackLayout>
+                <Label Text="CHECK INTERVAL" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Picker Title="Select interval"
+                        BackgroundColor="{StaticResource SurfaceElevated}"
+                        TextColor="{StaticResource Gray950}"
+                        TitleColor="{StaticResource Gray500}"
+                        SelectedItem="{Binding Schedule}">
+                    <Picker.ItemsSource>
+                        <x:Array Type="{x:Type x:String}">
+                            <x:String>hourly</x:String>
+                            <x:String>daily</x:String>
+                            <x:String>weekly</x:String>
+                        </x:Array>
+                    </Picker.ItemsSource>
+                </Picker>
             </VerticalStackLayout>
 
-            <!-- Action Button -->
-            <Button Text="Generate Extraction Plan" 
-                    BackgroundColor="{StaticResource Primary}" 
-                    TextColor="{StaticResource White}" 
-                    FontAttributes="Bold" 
-                    HeightRequest="55" 
-                    CornerRadius="10" 
-                    Margin="0,20,0,0"
-                    Clicked="OnGenerateClicked" />
+            <!-- Loading Indicator -->
+            <ActivityIndicator IsRunning="{Binding IsBusy}"
+                               IsVisible="{Binding IsBusy}"
+                               Color="{StaticResource Primary}" />
 
-            <Label Text="Gemini will analyze the site to build your custom API." 
-                   FontSize="12" 
-                   TextColor="{StaticResource Gray500}" 
+            <!-- Save Button — bound to SaveCommand (auto-enables when URL + goal filled) -->
+            <Button Text="Generate Extraction Plan"
+                    BackgroundColor="{StaticResource Primary}"
+                    TextColor="{StaticResource White}"
+                    FontAttributes="Bold"
+                    HeightRequest="55"
+                    CornerRadius="10"
+                    Margin="0,10,0,0"
+                    Command="{Binding SaveCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
+            <Label Text="Gemini will analyse the site and build your custom extraction plan."
+                   FontSize="12"
+                   TextColor="{StaticResource Gray500}"
                    HorizontalTextAlignment="Center" />
 
         </VerticalStackLayout>

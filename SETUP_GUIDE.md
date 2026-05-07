@@ -1,288 +1,245 @@
 # Setup & Implementation Guide
 
-## What Has Been Created
+## What Has Been Built
 
-### 📋 Documentation Files
+### 📋 Documentation Files (8 files)
 
-1. **README.md** - Project overview, features, and use cases
-2. **FEATURES.md** - Detailed feature specifications for both MVP and future phases
-3. **ARCHITECTURE.md** - Technical architecture, data models, and tech stack
-4. **SETUP_GUIDE.md** - This file
+1. **README.md** — Project overview, features, tech stack, roadmap
+2. **FEATURES.md** — Detailed feature specifications with implementation status
+3. **ARCHITECTURE.md** — Technical architecture, data models, data flows
+4. **SETUP_GUIDE.md** — This file
+5. **PROJECT_SUMMARY.md** — Executive overview and status
+6. **SCREEN_WALKTHROUGH.md** — UI/UX detailed screen mockups and flows
+7. **DELIVERABLES.md** — Deliverables checklist
+8. **PROMPT_CONTEXT.md** — AI-assistant project context
 
-### 🎨 UI Screens (XAML & C#)
+### 🎨 UI Screens (6 XAML + 6 code-behind = 12 files)
 
-All screens are fully designed with a modern dark theme following mobile UX best practices:
+All screens are fully designed with a dark theme following mobile UX best practices:
 
 #### Main Navigation Screens
-- **HomePage.xaml** - Dashboard with statistics (total requests, active requests, results, success rate)
-- **FeedPage.xaml** - Instagram-style scrollable feed of all extracted results (already existed)
-- **RequestsListPage.xaml** - List of all extraction requests with swipe actions
+- **HomePage.xaml** — Dashboard with statistics and quick actions
+- **FeedPage.xaml** — Card-based scrollable feed of extracted results
+- **RequestsListPage.xaml** — List of all requests with status and counts
 
 #### Detail/Action Screens
-- **AddSourcePage.xaml** - Wizard to create new extraction requests (already existed)
-- **RequestDetailsPage.xaml** - View/edit request configuration and execution history
-- **ResultDetailsPage.xaml** - Detailed view of a single extraction result
+- **AddSourcePage.xaml** — Wizard to create new extraction requests
+- **RequestDetailsPage.xaml** — View/edit request configuration and history
+- **ResultDetailsPage.xaml** — Detailed view of a single extraction result
 
-### 📦 Data Models (C#)
+### 🧠 ViewModels (6 files) ✅
 
-All models located in `AiApiApp/Models/`:
+All ViewModels are implemented with full data binding support:
 
-1. **ExtractionRequest.cs**
-   - Stores user's extraction request configuration
-   - Contains: URL, description, schedule, timestamps, active status
+1. **BaseViewModel.cs** — INotifyPropertyChanged, IsBusy, ErrorMessage, Title
+2. **FeedViewModel.cs** — LoadResults, ToggleFavorite, MarkRead
+3. **RequestsViewModel.cs** — LoadRequests, DeleteRequest, ToggleActive
+4. **AddRequestViewModel.cs** — URL validation, Save, Clear, schedule selection
+5. **RequestDetailsViewModel.cs** — Load by ID, Save, Delete, ToggleActive, execution history
+6. **ResultDetailsViewModel.cs** — Load by ID, related results, additional fields, ToggleFavorite
 
-2. **ExtractionWorkflow.cs**
-   - Stores AI-generated extraction rules (from Gemini)
-   - Contains: CSS selectors, XPath, regex patterns in JSON format
-   - Versioning for error recovery
+### 📦 Data Models (5 files) ✅
 
-3. **ExtractionResult.cs**
-   - Individual result from each extraction execution
-   - Contains: Extracted data, title, description, read/favorite status
-   - Supports duplicate detection and confidence scoring
+1. **ExtractionRequest.cs** — URL, description, schedule, timestamps, active status, notes
+2. **ExtractionWorkflow.cs** — Extraction rules JSON, version, confidence, AI response
+3. **ExtractionResult.cs** — Extracted data, title/description/content/link/image, read/favorite/duplicate
+4. **ExecutionLog.cs** — Status, errors, timing, counts, retry info, HTTP status
+5. **RecipeResult.cs** — Legacy test model (from early Gemini experiments)
 
-4. **ExecutionLog.cs**
-   - Tracks execution history for monitoring and debugging
-   - Contains: Status, timestamps, error details, retry counts
-   - Used for analytics and error recovery
+### 💾 Data Layer (3 files) ✅
 
-### 🗺️ Navigation Structure (AppShell.xaml)
+1. **AppDatabase.cs** — SQLiteAsyncConnection, table creation on startup
+2. **IRepositories.cs** — 4 repository interfaces (IRepository<T> base + domain-specific)
+3. **Repositories.cs** — BaseRepository<T> + 4 concrete implementations
+
+### ⚙️ Services (5 files) ✅ Mostly
+
+1. **DatabaseService.cs** — ✅ Facade aggregating all 4 repositories
+2. **GeminiService.cs** — ✅ Low-level REST API client (direct HTTP to Gemini)
+3. **GeminiIntegrationService.cs** — ✅ Domain-level AI integration with prompt templates
+4. **ExtractionService.cs** — ✅ Full extraction pipeline orchestrator
+5. **WebScrapingService.cs** — 🔨 HTML fetching works, rule application is stub
+
+### 🔧 Converters (1 file) ✅
+
+1. **ValueConverters.cs** — BoolToActiveColorConverter, BoolToActiveStatusConverter, StatusToColorConverter
+
+### 🗺️ Navigation (AppShell) ✅
 
 ```
-Dashboard
-  ├─ Dashboard (Home Page)
-  ├─ Feed (Results Feed)
-  ├─ Requests (Requests List)
-  └─ Secondary Routes:
-      ├─ Add Source (add new extraction)
-      ├─ Request Details (view/edit)
-      └─ Result Details (view result)
+Shell (Flyout)
+  ├─ Dashboard → HomePage (Route: "home")
+  ├─ Feed → FeedPage (Route: "feed")
+  ├─ Requests → RequestsListPage (Route: "requests")
+  └─ Registered Routes:
+      ├─ AddSourcePage
+      ├─ RequestDetailsPage
+      └─ ResultDetailsPage
 ```
 
-## Project Structure
+## Project Structure (Complete)
 
 ```
 AiApiApp/
 ├── Views/
-│   ├── HomePage.xaml(.cs)              [Dashboard]
-│   ├── FeedPage.xaml(.cs)              [Results Feed]
-│   ├── RequestsListPage.xaml(.cs)      [Manage Requests]
-│   ├── AddSourcePage.xaml(.cs)         [Create Request]
-│   ├── RequestDetailsPage.xaml(.cs)    [Request Details]
-│   └── ResultDetailsPage.xaml(.cs)     [Result Details]
+│   ├── HomePage.xaml(.cs)              ✅ Dashboard
+│   ├── FeedPage.xaml(.cs)              ✅ Results Feed
+│   ├── RequestsListPage.xaml(.cs)      ✅ Manage Requests
+│   ├── AddSourcePage.xaml(.cs)         ✅ Create Request
+│   ├── RequestDetailsPage.xaml(.cs)    ✅ Request Details
+│   └── ResultDetailsPage.xaml(.cs)     ✅ Result Details
+├── ViewModels/
+│   ├── BaseViewModel.cs               ✅ INotifyPropertyChanged base
+│   ├── FeedViewModel.cs               ✅ Feed bindings
+│   ├── RequestsViewModel.cs           ✅ Requests list bindings
+│   ├── AddRequestViewModel.cs         ✅ New request form
+│   ├── RequestDetailsViewModel.cs     ✅ Request edit/history
+│   └── ResultDetailsViewModel.cs      ✅ Result detail view
 ├── Models/
-│   ├── ExtractionRequest.cs
-│   ├── ExtractionWorkflow.cs
-│   ├── ExtractionResult.cs
-│   └── ExecutionLog.cs
-├── ViewModels/                         [📋 TODO: Create these]
-├── Services/                           [📋 TODO: Create these]
-├── Data/                               [📋 TODO: Create these]
-├── App.xaml(.cs)
-├── AppShell.xaml(.cs)
-└── MauiProgram.cs
+│   ├── ExtractionRequest.cs           ✅ User request config
+│   ├── ExtractionWorkflow.cs          ✅ AI extraction rules
+│   ├── ExtractionResult.cs            ✅ Extracted content
+│   ├── ExecutionLog.cs                ✅ Execution history
+│   └── RecipeResult.cs                ✅ Legacy test model
+├── Data/
+│   ├── AppDatabase.cs                 ✅ SQLite connection
+│   ├── IRepositories.cs               ✅ Repository interfaces
+│   └── Repositories.cs                ✅ Repository implementations
+├── Services/
+│   ├── DatabaseService.cs             ✅ Repository facade
+│   ├── GeminiService.cs               ✅ Gemini REST client
+│   ├── GeminiIntegrationService.cs    ✅ AI workflow generation
+│   ├── ExtractionService.cs           ✅ Pipeline orchestrator
+│   └── WebScrapingService.cs          🔨 Fetch ✅ / Apply 📋
+├── Converters/
+│   └── ValueConverters.cs             ✅ 3 value converters
+├── App.xaml(.cs)                      ✅ DB init on startup
+├── AppShell.xaml(.cs)                 ✅ Navigation
+├── MainPage.xaml(.cs)                 ⚠️ Legacy (unused)
+└── MauiProgram.cs                     ✅ DI config
 ```
 
-## Next Steps for Full Implementation
+## Remaining Work (Priority Order)
 
-### Phase 1: Core Infrastructure
+### 🔴 Critical — Wire Up Missing DI Registrations
+The following services exist but are NOT registered in `MauiProgram.cs`:
+```csharp
+// Add these to MauiProgram.cs:
+builder.Services.AddSingleton<GeminiService>();
+builder.Services.AddSingleton<IGeminiIntegrationService, GeminiIntegrationService>();
+builder.Services.AddSingleton<IExtractionService, ExtractionService>();
+```
 
-1. **Create ViewModels** (MVVM layer)
-   - `FeedViewModel.cs` - Bind feed results
-   - `RequestsViewModel.cs` - Bind requests list
-   - `AddRequestViewModel.cs` - Handle new request creation
-   - `RequestDetailsViewModel.cs` - Handle request editing
-   - `BaseViewModel.cs` - Base class with common properties
+### 🟠 High Priority — Complete Web Scraping
+1. ~~Install HtmlAgilityPack~~ ✅ Installed (1.12.4)
+2. Implement `WebScrapingService.ApplyRulesAsync()`:
+   - Parse `ExtractionWorkflow.ExtractionRules` JSON
+   - Apply CSS selectors / XPath via HtmlAgilityPack
+   - Return list of extracted data dictionaries
 
-2. **Create Database Layer**
-   - `AppDatabase.cs` - SQLite context (Entity Framework Core)
-   - Repositories:
-     - `IRequestRepository.cs` / `RequestRepository.cs`
-     - `IResultRepository.cs` / `ResultRepository.cs`
-     - `IWorkflowRepository.cs` / `WorkflowRepository.cs`
-     - `ILogRepository.cs` / `LogRepository.cs`
+### 🟡 Medium Priority — Wire Extraction to UI
+1. Connect "Run Extraction Now" button (RequestDetailsPage) to `ExtractionService.RunAsync()`
+2. Add "Generate Extraction Plan" flow in AddSourcePage after saving
+3. Populate HomePage dashboard with real statistics from database
 
-3. **Create Services**
-   - `ExtractionService.cs` - Main orchestration
-   - `GeminiIntegrationService.cs` - Gemini API calls
-   - `WebScrapingService.cs` - HTML fetching & parsing
-   - `SchedulingService.cs` - Background job scheduling
-   - `DatabaseService.cs` - Database operations wrapper
+### 🟢 Lower Priority — Background Scheduling
+1. Create `SchedulingService` with `ISchedulingService` interface
+2. Implement Android WorkManager integration
+3. Register in DI and wire to request schedule configuration
 
-4. **Setup Dependency Injection**
-   - Update `MauiProgram.cs` to register all services and viewmodels
+### 🔵 Nice to Have
+- Move API key from hardcoded string to secure configuration
+- Add retry policies with Polly
+- Add notifications on new results
+- Remove legacy `MainPage.xaml` and `RecipeResult.cs`
+- Add search/filter to FeedPage
 
-### Phase 2: Gemini AI Integration
+## NuGet Packages
 
-1. Install NuGet packages:
-   ```
-   dotnet add package Google.Generativeai
-   ```
+### Currently Installed
+| Package | Version | Purpose |
+|---------|---------|---------|
+| Microsoft.Maui.Controls | (MauiVersion) | UI framework |
+| Microsoft.Maui.Controls.Compatibility | (MauiVersion) | Compatibility layer |
+| Microsoft.Extensions.Logging.Debug | 8.0.1 | Debug logging |
+| sqlite-net-pcl | 1.9.172 | SQLite ORM |
+| SQLitePCLRaw.bundle_green | 2.1.8 | SQLite native bindings |
+| Microsoft.Extensions.Http | 8.0.1 | IHttpClientFactory |
+| HtmlAgilityPack | 1.12.4 | CSS/XPath HTML parsing |
 
-2. Create Gemini API wrapper with:
-   - Prompt templates for rule generation
-   - Prompt templates for error recovery
-   - Response parsing
+### Needed (Not Yet Installed)
+| Package | Purpose |
+|---------|---------|
+| Polly | Retry/timeout policies (optional) |
 
-3. Implement request flow:
-   ```
-   User Input → Website Content → Gemini → Extraction Rules → App Executes
-   ```
+> **Note**: HtmlAgilityPack was moved to the Installed table above (1.12.4).
 
-### Phase 3: Web Content Extraction
-
-1. Install NuGet packages:
-   ```
-   dotnet add package HtmlAgilityPack
-   dotnet add package Polly
-   ```
-
-2. Implement `WebScrapingService`:
-   - Fetch website content with timeout handling
-   - Parse HTML and apply CSS selectors
-   - Handle errors and retries
-
-### Phase 4: Database & Persistence
-
-1. Install NuGet packages:
-   ```
-   dotnet add package Microsoft.EntityFrameworkCore.Sqlite
-   ```
-
-2. Create Entity Framework models from data models
-3. Create and apply migrations
-4. Implement repository layer CRUD operations
-
-### Phase 5: Background Scheduling
-
-1. For Android: Use `WorkManager` via MAUI
-2. Implement scheduled job execution
-3. Handle periodic extractions based on user schedule
-
-## Development Workflow
-
-### Running the App
+## Running the App
 
 ```bash
-# For Android
+# Windows
+dotnet build -t:Run -f net8.0-windows10.0.19041.0
+
+# Android
 dotnet build -t:Run -f net8.0-android
 
-# For iOS (macOS only)
+# iOS (macOS only)
 dotnet build -t:Run -f net8.0-ios
-
-# For Windows
-dotnet build -t:Run -f net8.0-windows
 ```
-
-### Testing the UI
-
-1. All screens are currently available for navigation
-2. Mock data can be added to ViewModels for testing
-3. Use the buttons and navigation to test the flow
 
 ## Key Design Decisions
 
-### 1. MVVM Pattern
+### 1. MVVM Pattern (Manual)
 - **Why**: Standard MAUI pattern for separation of concerns
-- **Implementation**: ViewModels bind to Views, services handle business logic
+- **Implementation**: Hand-rolled INotifyPropertyChanged (no CommunityToolkit source generators)
+- **Note**: ViewModels use `SetProperty()` helper and `Command` / `Command<T>`
 
-### 2. Repository Pattern
-- **Why**: Abstract data access, easy to unit test
-- **Implementation**: Repositories implement interfaces for contracts
+### 2. Repository Pattern with Generic Base
+- **Why**: DRY CRUD operations, easy to add domain-specific queries
+- **Implementation**: `BaseRepository<T>` provides GetAll/GetById/Add/Update/Delete
 
-### 3. SQLite for Local Storage
-- **Why**: Lightweight, embedded, no server required
-- **Implementation**: Entity Framework Core ORM
+### 3. SQLite via sqlite-net-pcl (NOT Entity Framework Core)
+- **Why**: Lightweight, simpler API, better MAUI support
+- **Implementation**: `SQLiteAsyncConnection`, attribute-based table creation
+- **Trade-off**: No FK constraints, no migrations — tables auto-created
 
-### 4. Gemini for AI Logic
-- **Why**: No need to build complex extraction logic
-- **Implementation**: Send HTML + intent to Gemini, get rules back
+### 4. DatabaseService Facade
+- **Why**: ViewModels only need one dependency instead of four repositories
+- **Implementation**: `IDatabaseService.Requests`, `.Results`, `.Workflows`, `.Logs`
 
-### 5. Error Recovery with AI
-- **Why**: Handle website changes automatically
-- **Implementation**: When extraction fails, send error to Gemini for rule updates
+### 5. Dual Gemini Services
+- **Why**: Separation between HTTP transport and domain logic
+- **GeminiService**: Raw REST API calls, response parsing
+- **GeminiIntegrationService**: Prompt templates, workflow construction, error recovery
+
+### 6. Direct Gemini REST API (No SDK)
+- **Why**: The Google.GenerativeAI NuGet wasn't used — direct HTTP gives full control
+- **Implementation**: POST to `generativelanguage.googleapis.com`, manual JSON parsing
 
 ## Color Scheme & Styling
 
-### Colors Used
-- **Primary**: Accent blue (for highlights, buttons)
-- **Secondary**: Dark background (#0A0E27)
-- **Tertiary**: Card background (#1A1A1A)
-- **Success**: Green (#2A7F3A)
-- **Warning**: Orange (#FFB81C)
-- **Error**: Red (#C41D3B)
-- **Gray**: Various shades for text hierarchy
-
-### Font Sizes
-- Title: 32-36pt (bold)
-- Subtitle: 18-24pt (bold)
-- Body: 14pt
-- Caption: 11-12pt
+### Colors Used (Dark Theme)
+- **Background**: Dark blue (#0A0E27) / near-black surfaces
+- **Cards**: Dark surface (#1A1A1A)
+- **Accent**: Blue (#6C63FF and related)
+- **Success**: Green (#4CAF50, #2A7F3A)
+- **Warning**: Orange (#FF9800, #FFB81C)
+- **Error**: Red (#F44336, #C41D3B)
+- **Text**: White/light gray hierarchy
 
 ## Configuration & API Keys
 
 ### Gemini API Key
-1. Get your API key from [Google AI Studio](https://makersuite.google.com/app/apikey)
-2. Store securely (not in code):
-   - Create `appsettings.json`
-   - Use MAUI's configuration services
-   - Or use environment variables
+- **Current**: Hardcoded in `GeminiService.cs` (⚠️ should be moved)
+- **Model**: `gemini-2.5-flash`
+- **Endpoint**: `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`
 
-Example structure:
-```json
-{
-  "GeminiApiKey": "your-api-key-here",
-  "MaxConcurrentExtractions": 2,
-  "ExtractionTimeoutSeconds": 30
-}
-```
-
-## Testing Checklist
-
-Before submitting the app, verify:
-
-- [ ] All screens display correctly
-- [ ] Navigation works between all screens
-- [ ] Forms validate user input
-- [ ] Database operations work (create, read, update, delete)
-- [ ] Gemini API integration works
-- [ ] Web scraping works with different websites
-- [ ] Scheduled jobs run at specified intervals
-- [ ] Error recovery mechanism works
-- [ ] Feed updates with new results
-- [ ] App works on Android and iOS
-
-## File Statistics
-
-```
-Total Files Created:    13
-- XAML Views:          6 files
-- Code-Behind:         6 files
-- Data Models:         4 files
-- Documentation:       4 files
-- Configuration:       1 file
-
-Total Lines of Code:    ~2,500+ (UI + Models + Docs)
-```
-
-## Resources & Documentation
-
-- [MAUI Documentation](https://learn.microsoft.com/en-us/dotnet/maui/)
-- [Entity Framework Core](https://learn.microsoft.com/en-us/ef/core/)
-- [Google Gemini API](https://ai.google.dev/)
-- [HtmlAgilityPack](https://html-agility-pack.net/)
-
-## Support & Questions
-
-Refer to the architecture and feature documentation for detailed information about:
-- Data models and persistence
-- API integration
-- Error handling strategies
-- Performance optimizations
-- Security considerations
+### Recommended Approach
+1. Create `appsettings.json` or use MAUI SecureStorage
+2. Load API key at runtime
+3. Never commit keys to source control
 
 ---
 
-**Status**: Basic UI structure and data models complete. Ready for service layer implementation.
-
-**Next Action**: Create ViewModels and connect to sample data for UI testing.
+**Status**: ✅ Core infrastructure complete — ViewModels, Database, Services, Navigation all built
+**Next Action**: Register missing services in DI, implement WebScrapingService.ApplyRulesAsync()

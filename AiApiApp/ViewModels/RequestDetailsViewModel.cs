@@ -1,0 +1,206 @@
+using System.Collections.ObjectModel;
+using System.Windows.Input;
+using AiApiApp.Models;
+using AiApiApp.Services;
+
+namespace AiApiApp.ViewModels;
+
+/// <summary>
+/// ViewModel for the Request Details page.
+/// Loads a single request with its results and execution logs,
+/// and allows the user to edit and save changes.
+/// </summary>
+public class RequestDetailsViewModel : BaseViewModel
+{
+    private readonly IDatabaseService _db;
+
+    private ExtractionRequest? _request;
+    private ObservableCollection<ExtractionResult> _results = [];
+    private ObservableCollection<ExecutionLog> _logs = [];
+    private int _resultCount;
+    private int _successCount;
+
+    public RequestDetailsViewModel(IDatabaseService db)
+    {
+        _db = db;
+        Title = "Request Details";
+
+        LoadCommand = new Command<int>(async id => await LoadAsync(id));
+        SaveCommand = new Command(async () => await SaveAsync(), CanSave);
+        DeleteCommand = new Command(async () => await DeleteAsync());
+        ToggleActiveCommand = new Command(async () => await ToggleActiveAsync());
+    }
+
+    // ── Bound Properties ─────────────────────────────────────────────────────
+
+    /// <summary>The full ExtractionRequest being viewed/edited.</summary>
+    public ExtractionRequest? Request
+    {
+        get => _request;
+        set
+        {
+            SetProperty(ref _request, value);
+            (SaveCommand as Command)?.ChangeCanExecute();
+            // Recompute all display properties that depend on Request
+            OnPropertyChanged(nameof(Status));
+            OnPropertyChanged(nameof(StatusColor));
+            OnPropertyChanged(nameof(LastRunRelative));
+        }
+    }
+
+    /// <summary>Results produced by this request.</summary>
+    public ObservableCollection<ExtractionResult> Results
+    {
+        get => _results;
+        set => SetProperty(ref _results, value);
+    }
+
+    /// <summary>Execution logs for this request.</summary>
+    public ObservableCollection<ExecutionLog> Logs
+    {
+        get => _logs;
+        set
+        {
+            SetProperty(ref _logs, value);
+            OnPropertyChanged(nameof(ExecutionHistory));
+        }
+    }
+
+    public int ResultCount
+    {
+        get => _resultCount;
+        set => SetProperty(ref _resultCount, value);
+    }
+
+    /// <summary>Alias used by XAML binding ResultsCount.</summary>
+    public int ResultsCount => ResultCount;
+
+    public int SuccessCount
+    {
+        get => _successCount;
+        set => SetProperty(ref _successCount, value);
+    }
+
+    // ── Computed display properties ───────────────────────────────────────────
+
+    /// <summary>Human-readable active status text.</summary>
+    public string Status => Request?.IsActive == true ? "Active" : "Paused";
+
+    /// <summary>Colour of the status indicator dot.</summary>
+    public Color StatusColor => Request?.IsActive == true
+        ? Color.FromArgb("#4CAF50")
+        : Color.FromArgb("#9E9E9E");
+
+    /// <summary>Relative time since the last extraction run.</summary>
+    public string LastRunRelative
+    {
+        get
+        {
+            if (Request?.LastRun is null) return "Never run";
+            var diff = DateTime.UtcNow - Request.LastRun.Value;
+            if (diff.TotalMinutes < 2)  return "Just now";
+            if (diff.TotalHours   < 1)  return $"{(int)diff.TotalMinutes}m ago";
+            if (diff.TotalDays    < 1)  return $"{(int)diff.TotalHours}h ago";
+            return $"{(int)diff.TotalDays}d ago";
+        }
+    }
+
+    /// <summary>Alias for Logs — used by the ExecutionHistory CollectionView in XAML.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<Models.ExecutionLog> ExecutionHistory => Logs;
+
+    /// <summary>True after a successful delete — the View should navigate back.</summary>
+    public bool DeleteSucceeded { get; private set; }
+
+    // ── Commands ──────────────────────────────────────────────────────────────
+
+    public ICommand LoadCommand { get; }
+    public ICommand SaveCommand { get; }
+    public ICommand DeleteCommand { get; }
+    public ICommand ToggleActiveCommand { get; }
+
+    // ── Methods ───────────────────────────────────────────────────────────────
+
+    /// <summary>Loads the request plus its results and logs by ID.</summary>
+    public async Task LoadAsync(int requestId)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        ClearError();
+
+        try
+        {
+            Request = await _db.Requests.GetByIdAsync(requestId);
+            if (Request is null)
+            {
+                ErrorMessage = "Request not found.";
+                return;
+            }
+
+            var allResults = await _db.Results.GetAllAsync();
+            var reqResults = allResults
+                .Where(r => r.RequestId == requestId)
+                .OrderByDescending(r => r.ExtractedAt)
+                .ToList();
+            Results = new ObservableCollection<ExtractionResult>(reqResults);
+            ResultCount = reqResults.Count;
+            OnPropertyChanged(nameof(ResultsCount));
+
+            var allLogs = await _db.Logs.GetAllAsync();
+            var reqLogs = allLogs
+                .Where(l => l.RequestId == requestId)
+                .OrderByDescending(l => l.StartTime)
+                .ToList();
+            Logs = new ObservableCollection<ExecutionLog>(reqLogs);
+            SuccessCount = reqLogs.Count(l => l.Status == "SUCCESS");
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to load details: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private bool CanSave() => Request is not null && !IsBusy;
+
+    /// <summary>Persists changes to the current request.</summary>
+    public async Task SaveAsync()
+    {
+        if (!CanSave() || Request is null) return;
+        IsBusy = true;
+        ClearError();
+
+        try
+        {
+            Request.LastModified = DateTime.UtcNow;
+            await _db.Requests.UpdateAsync(Request);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Could not save changes: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (Request is null) return;
+        await _db.Requests.DeleteAsync(Request.Id);
+        DeleteSucceeded = true;
+        OnPropertyChanged(nameof(DeleteSucceeded));
+    }
+
+    private async Task ToggleActiveAsync()
+    {
+        if (Request is null) return;
+        Request.IsActive = !Request.IsActive;
+        Request.LastModified = DateTime.UtcNow;
+        await _db.Requests.UpdateAsync(Request);
+        OnPropertyChanged(nameof(Request));
+    }
+}
