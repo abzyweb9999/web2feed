@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="AiApiApp.Views.HomePage"
+             Title="Dashboard"
+             BackgroundColor="{StaticResource Secondary}">
+
+    <ScrollView>
+        <VerticalStackLayout Padding="20" Spacing="20">
+
+            <!-- Welcome Header -->
+            <VerticalStackLayout Spacing="5">
+                <Label Text="Welcome back!"
+                       FontSize="32"
+                       FontAttributes="Bold"
+                       TextColor="White" />
+                <Label Text="Here's your extraction activity"
+                       FontSize="14"
+                       TextColor="{StaticResource Gray200}" />
+            </VerticalStackLayout>
+
+            <!-- Stats Grid -->
+            <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto" ColumnSpacing="15" RowSpacing="15">
+
+                <!-- Total Requests -->
+                <Frame Grid.Row="0" Grid.Column="0" Padding="20" CornerRadius="15" BackgroundColor="#1A1A1A" BorderColor="#333333">
+                    <VerticalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label Text="Total Requests"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray300}" />
+                        <Label Text="{Binding TotalRequests}"
+                               FontSize="32"
+                               FontAttributes="Bold"
+                               TextColor="{StaticResource Primary}" />
+                        <Label Text="tracking websites"
+                               FontSize="10"
+                               TextColor="{StaticResource Gray400}" />
+                    </VerticalStackLayout>
+                </Frame>
+
+                <!-- Active Requests -->
+                <Frame Grid.Row="0" Grid.Column="1" Padding="20" CornerRadius="15" BackgroundColor="#1A1A1A" BorderColor="#333333">
+                    <VerticalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label Text="Active"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray300}" />
+                        <Label Text="{Binding ActiveRequests}"
+                               FontSize="32"
+                               FontAttributes="Bold"
+                               TextColor="#2A7F3A" />
+                        <Label Text="running now"
+                               FontSize="10"
+                               TextColor="{StaticResource Gray400}" />
+                    </VerticalStackLayout>
+                </Frame>
+
+                <!-- Total Results -->
+                <Frame Grid.Row="1" Grid.Column="0" Padding="20" CornerRadius="15" BackgroundColor="#1A1A1A" BorderColor="#333333">
+                    <VerticalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label Text="Results Extracted"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray300}" />
+                        <Label Text="{Binding TotalResults}"
+                               FontSize="32"
+                               FontAttributes="Bold"
+                               TextColor="#FFB81C" />
+                        <Label Text="from all requests"
+                               FontSize="10"
+                               TextColor="{StaticResource Gray400}" />
+                    </VerticalStackLayout>
+                </Frame>
+
+                <!-- Success Rate -->
+                <Frame Grid.Row="1" Grid.Column="1" Padding="20" CornerRadius="15" BackgroundColor="#1A1A1A" BorderColor="#333333">
+                    <VerticalStackLayout Spacing="10" VerticalOptions="Center">
+                        <Label Text="Success Rate"
+                               FontSize="12"
+                               TextColor="{StaticResource Gray300}" />
+                        <Label Text="{Binding SuccessRate, StringFormat='{0:F1}%'}"
+                               FontSize="32"
+                               FontAttributes="Bold"
+                               TextColor="#00A884" />
+                        <Label Text="extraction accuracy"
+                               FontSize="10"
+                               TextColor="{StaticResource Gray400}" />
+                    </VerticalStackLayout>
+                </Frame>
+
+            </Grid>
+
+            <!-- Quick Actions -->
+            <VerticalStackLayout Spacing="10">
+                <Label Text="QUICK ACTIONS"
+                       FontSize="12"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource Primary}" />
+
+                <Button Text="Create New Request"
+                        BackgroundColor="{StaticResource Primary}"
+                        TextColor="White"
+                        FontAttributes="Bold"
+                        HeightRequest="50"
+                        CornerRadius="10"
+                        Clicked="OnCreateRequestClicked" />
+
+                <Button Text="View All Results"
+                        BackgroundColor="#333333"
+                        TextColor="White"
+                        FontAttributes="Bold"
+                        HeightRequest="50"
+                        CornerRadius="10"
+                        Clicked="OnViewResultsClicked" />
+            </VerticalStackLayout>
+
+            <!-- Recent Activity -->
+            <VerticalStackLayout Spacing="10">
+                <Label Text="RECENT ACTIVITY"
+                       FontSize="12"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource Primary}" />
+
+                <CollectionView ItemsSource="{Binding RecentActivity}" SelectionMode="None">
+                    <CollectionView.ItemTemplate>
+                        <DataTemplate>
+                            <Frame Padding="15,12" Margin="0,5,0,0" BackgroundColor="#1A1A1A" BorderColor="#333333" CornerRadius="10">
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                    <!-- Icon -->
+                                    <BoxView Grid.Column="0"
+                                             WidthRequest="8"
+                                             HeightRequest="8"
+                                             CornerRadius="4"
+                                             BackgroundColor="{Binding ActivityTypeColor}"
+                                             VerticalOptions="Center" />
+
+                                    <!-- Activity Details -->
+                                    <VerticalStackLayout Grid.Column="1" Spacing="3">
+                                        <Label Text="{Binding Description}"
+                                               FontSize="12"
+                                               TextColor="White"
+                                               FontAttributes="Bold" />
+                                        <Label Text="{Binding Details}"
+                                               FontSize="11"
+                                               TextColor="{StaticResource Gray400}" />
+                                    </VerticalStackLayout>
+
+                                    <!-- Time -->
+                                    <Label Grid.Column="2"
+                                           Text="{Binding Timestamp, StringFormat='{0:t}'}"
+                                           FontSize="10"
+                                           TextColor="{StaticResource Gray500}"
+                                           VerticalOptions="Center" />
+                                </Grid>
+                            </Frame>
+                        </DataTemplate>
+                    </CollectionView.ItemTemplate>
+                </CollectionView>
+
+                <!-- Empty State -->
+                <Frame Padding="20" BackgroundColor="#1A1A1A" BorderColor="#333333" CornerRadius="10"
+                       IsVisible="{Binding IsActivityEmpty}">
+                    <Label Text="No recent activity. Create a request to get started!"
+                           TextColor="{StaticResource Gray400}"
+                           HorizontalTextAlignment="Center"
+                           VerticalOptions="Center" />
+                </Frame>
+            </VerticalStackLayout>
+
+            <!-- Last Sync Info -->
+            <Frame Padding="15" BackgroundColor="#1A1A1A" BorderColor="#333333" CornerRadius="10">
+                <Grid ColumnDefinitions="*,Auto">
+                    <Label Grid.Column="0"
+                           Text="Last sync:"
+                           FontSize="11"
+                           TextColor="{StaticResource Gray400}"
+                           VerticalOptions="Center" />
+                    <Label Grid.Column="1"
+                           Text="{Binding LastSyncTime, StringFormat='{0:g}'}"
+                           FontSize="11"
+                           TextColor="{StaticResource Primary}"
+                           FontAttributes="Bold"
+                           VerticalOptions="Center" />
+                </Grid>
+            </Frame>
+
+            <Label Text="Tip: Extraction jobs run automatically based on your schedule settings"
+                   FontSize="11"
+                   TextColor="{StaticResource Gray500}"
+                   HorizontalTextAlignment="Center"
+                   Margin="0,20,0,30" />
+
+        </VerticalStackLayout>
+    </ScrollView>
+</ContentPage>
