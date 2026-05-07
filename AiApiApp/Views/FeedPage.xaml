@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="AiApiApp.Views.FeedPage"
              Title="Web2Feed"
-             BackgroundColor="{StaticResource Secondary}">
+             BackgroundColor="{StaticResource OffBlack}">
 
     <Grid RowDefinitions="Auto, *">
         <!-- Header -->
@@ -11,10 +11,10 @@
             <Label Text="Your Feed" 
                    FontSize="32" 
                    FontAttributes="Bold" 
-                   TextColor="White" />
+                   TextColor="{StaticResource Gray950}" />
             <Label Text="AI-extracted updates from your web sources" 
                    FontSize="14" 
-                   TextColor="{StaticResource Gray200}" />
+                   TextColor="{StaticResource Gray600}" />
         </VerticalStackLayout>
 
         <!-- Feed List -->
@@ -25,8 +25,8 @@
                            Padding="0" 
                            HasShadow="True" 
                            CornerRadius="15" 
-                           BackgroundColor="#1A1A1A"
-                           BorderColor="#333333">
+                           BackgroundColor="{StaticResource SurfaceElevated}"
+                           BorderColor="{StaticResource Gray200}">
                         <Grid RowDefinitions="Auto, Auto, Auto" ColumnDefinitions="*">
                             
                             <!-- Source & Time -->
@@ -39,7 +39,7 @@
                                 <Label Text="•" TextColor="{StaticResource Gray400}" />
                                 <Label Text="{Binding RelativeTime}" 
                                        FontSize="12" 
-                                       TextColor="{StaticResource Gray400}" />
+                                       TextColor="{StaticResource Gray500}" />
                             </HorizontalStackLayout>
 
                             <!-- Content -->
@@ -47,16 +47,18 @@
                                 <Label Text="{Binding Title}" 
                                        FontSize="18" 
                                        FontAttributes="Bold" 
-                                       TextColor="White" />
+                                       TextColor="{StaticResource Gray950}" />
                                 <Label Text="{Binding Description}" 
                                        FontSize="14" 
-                                       TextColor="{StaticResource Gray300}" 
+                                       TextColor="{StaticResource Gray600}" 
                                        MaxLines="3" 
                                        LineBreakMode="TailTruncation" />
                             </VerticalStackLayout>
 
                             <!-- Actions / Footer -->
-                            <BoxView Grid.Row="2" HeightRequest="1" Color="#222222" VerticalOptions="End" />
+                            <BoxView Grid.Row="2" HeightRequest="1"
+                                     Color="{StaticResource Gray200}"
+                                     VerticalOptions="End" />
                             <Grid Grid.Row="2" ColumnDefinitions="*, Auto" Padding="15,10">
                                 <Label Text="View Source" 
                                        FontSize="12" 
@@ -78,7 +80,7 @@
                 Text="+"
                 FontSize="30"
                 FontAttributes="Bold"
-                TextColor="White"
+                TextColor="{StaticResource White}"
                 BackgroundColor="{StaticResource Primary}"
                 HeightRequest="60"
                 WidthRequest="60"

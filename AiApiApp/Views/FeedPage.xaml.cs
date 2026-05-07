@@ -40,7 +40,7 @@ public partial class FeedPage : ContentPage
 
 	private async void OnAddSourceClicked(object sender, EventArgs e)
 	{
-		await Navigation.PushAsync(new AddSourcePage());
+		await Shell.Current.GoToAsync($"/{nameof(AddSourcePage)}");
 	}
 }
 

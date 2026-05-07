@@ -21,11 +21,6 @@
         <ShellContent Route="requests" ContentTemplate="{DataTemplate local:RequestsListPage}" Title="My Requests" />
     </FlyoutItem>
 
-    <!-- Route Registrations for Secondary Pages -->
-    <ShellContent Route="addsource" ContentTemplate="{DataTemplate local:AddSourcePage}" />
-    <ShellContent Route="requestdetails" ContentTemplate="{DataTemplate local:RequestDetailsPage}" />
-    <ShellContent Route="resultdetails" ContentTemplate="{DataTemplate local:ResultDetailsPage}" />
-
     <!-- Default Start Page -->
     <ShellContent Route="" ContentTemplate="{DataTemplate local:HomePage}" />
 

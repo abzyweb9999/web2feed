@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="AiApiApp.Views.RequestsListPage"
              Title="My Requests"
-             BackgroundColor="{StaticResource Secondary}">
+             BackgroundColor="{StaticResource OffBlack}">
 
     <Grid RowDefinitions="Auto, *">
 
@@ -12,10 +12,10 @@
             <Label Text="Extraction Requests"
                    FontSize="32"
                    FontAttributes="Bold"
-                   TextColor="White" />
+                   TextColor="{StaticResource Gray950}" />
             <Label Text="Manage your web monitoring tasks"
                    FontSize="14"
-                   TextColor="{StaticResource Gray200}" />
+                   TextColor="{StaticResource Gray600}" />
         </VerticalStackLayout>
 
         <!-- Requests List -->
@@ -24,11 +24,13 @@
                 <DataTemplate>
                     <SwipeView>
                         <SwipeView.RightItems>
-                            <SwipeItemView Command="{Binding EditCommand}" BackgroundColor="Orange">
-                                <Label Text="Edit" TextColor="White" FontAttributes="Bold" VerticalOptions="Center" HorizontalOptions="Center" />
+                            <SwipeItemView Command="{Binding EditCommand}" BackgroundColor="#E67E22">
+                                <Label Text="Edit" TextColor="{StaticResource White}" FontAttributes="Bold"
+                                       VerticalOptions="Center" HorizontalOptions="Center" />
                             </SwipeItemView>
-                            <SwipeItemView Command="{Binding DeleteCommand}" BackgroundColor="Red">
-                                <Label Text="Delete" TextColor="White" FontAttributes="Bold" VerticalOptions="Center" HorizontalOptions="Center" />
+                            <SwipeItemView Command="{Binding DeleteCommand}" BackgroundColor="#C41D3B">
+                                <Label Text="Delete" TextColor="{StaticResource White}" FontAttributes="Bold"
+                                       VerticalOptions="Center" HorizontalOptions="Center" />
                             </SwipeItemView>
                         </SwipeView.RightItems>
 
@@ -36,16 +38,16 @@
                                Padding="15"
                                HasShadow="True"
                                CornerRadius="15"
-                               BackgroundColor="#1A1A1A"
-                               BorderColor="#333333">
+                               BackgroundColor="{StaticResource SurfaceElevated}"
+                               BorderColor="{StaticResource Gray200}">
                             <Grid RowDefinitions="Auto, Auto, Auto, Auto" ColumnDefinitions="*,Auto" ColumnSpacing="10">
 
-                                <!-- URL and Status -->
+                                <!-- URL -->
                                 <HorizontalStackLayout Grid.Row="0" Grid.Column="0" Spacing="10">
                                     <Label Text="{Binding WebsiteUrl}"
                                            FontSize="14"
                                            FontAttributes="Bold"
-                                           TextColor="White"
+                                           TextColor="{StaticResource Gray950}"
                                            LineBreakMode="TailTruncation" />
                                 </HorizontalStackLayout>
 
@@ -57,7 +59,7 @@
                                        BackgroundColor="{Binding StatusColor}">
                                     <Label Text="{Binding Status}"
                                            FontSize="11"
-                                           TextColor="White"
+                                           TextColor="{StaticResource White}"
                                            FontAttributes="Bold" />
                                 </Frame>
 
@@ -65,7 +67,7 @@
                                 <Label Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                                        Text="{Binding Description}"
                                        FontSize="12"
-                                       TextColor="{StaticResource Gray300}"
+                                       TextColor="{StaticResource Gray600}"
                                        MaxLines="2"
                                        LineBreakMode="TailTruncation"
                                        Margin="0,8,0,0" />
@@ -74,14 +76,14 @@
                                 <Label Grid.Row="2" Grid.Column="0"
                                        Text="{Binding Schedule, StringFormat='Schedule: {0}'}"
                                        FontSize="11"
-                                       TextColor="{StaticResource Gray400}"
+                                       TextColor="{StaticResource Gray500}"
                                        Margin="0,5,0,0" />
 
                                 <!-- Last Run Info -->
                                 <Label Grid.Row="3" Grid.Column="0"
                                        Text="{Binding LastRun, StringFormat='Last run: {0:g}'}"
                                        FontSize="11"
-                                       TextColor="{StaticResource Gray400}"
+                                       TextColor="{StaticResource Gray500}"
                                        Margin="0,3,0,0" />
 
                                 <!-- Results Count -->
@@ -102,23 +104,23 @@
 
         <!-- Empty State -->
         <VerticalStackLayout Grid.Row="1"
-                            IsVisible="{Binding IsEmpty}"
-                            Padding="30"
-                            Spacing="20"
-                            VerticalOptions="Center"
-                            HorizontalOptions="Center">
+                             IsVisible="{Binding IsEmpty}"
+                             Padding="30"
+                             Spacing="20"
+                             VerticalOptions="Center"
+                             HorizontalOptions="Center">
             <Label Text="No requests yet"
                    FontSize="24"
                    FontAttributes="Bold"
-                   TextColor="White"
+                   TextColor="{StaticResource Gray950}"
                    HorizontalTextAlignment="Center" />
             <Label Text="Create your first extraction request to get started"
                    FontSize="14"
-                   TextColor="{StaticResource Gray300}"
+                   TextColor="{StaticResource Gray600}"
                    HorizontalTextAlignment="Center" />
             <Button Text="Create Request"
                     BackgroundColor="{StaticResource Primary}"
-                    TextColor="White"
+                    TextColor="{StaticResource White}"
                     FontAttributes="Bold"
                     HeightRequest="50"
                     CornerRadius="10"
@@ -130,7 +132,7 @@
                 Text="+"
                 FontSize="30"
                 FontAttributes="Bold"
-                TextColor="White"
+                TextColor="{StaticResource White}"
                 BackgroundColor="{StaticResource Primary}"
                 HeightRequest="60"
                 WidthRequest="60"

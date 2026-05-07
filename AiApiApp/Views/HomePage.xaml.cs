@@ -9,11 +9,11 @@ public partial class HomePage : ContentPage
 
     private async void OnCreateRequestClicked(object sender, EventArgs e)
     {
-        await Shell.Current.GoToAsync("addsource");
+        await Shell.Current.GoToAsync($"/{nameof(AddSourcePage)}");
     }
 
     private async void OnViewResultsClicked(object sender, EventArgs e)
     {
-        await Shell.Current.GoToAsync("feed");
+        await Shell.Current.GoToAsync("//feed");
     }
 }

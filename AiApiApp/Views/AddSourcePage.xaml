@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="AiApiApp.Views.AddSourcePage"
              Title="Add New Source"
-             BackgroundColor="{StaticResource Secondary}">
+             BackgroundColor="{StaticResource OffBlack}">
 
     <ScrollView>
         <VerticalStackLayout Padding="30" Spacing="25">
@@ -18,32 +18,38 @@
                 <Label Text="Connect to the Web" 
                        FontSize="24" 
                        FontAttributes="Bold" 
-                       TextColor="White" 
+                       TextColor="{StaticResource Gray950}" 
                        HorizontalTextAlignment="Center" />
                 <Label Text="Tell AI what to watch for on any website" 
                        FontSize="14" 
-                       TextColor="{StaticResource Gray200}" 
+                       TextColor="{StaticResource Gray600}" 
                        HorizontalTextAlignment="Center" />
             </VerticalStackLayout>
 
             <!-- URL Input -->
             <VerticalStackLayout Spacing="10">
-                <Label Text="WEBSITE URL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource Primary}" />
-                <Frame Padding="15,0" HeightRequest="50" BackgroundColor="#1A1A1A" BorderColor="#333333" CornerRadius="10">
+                <Label Text="WEBSITE URL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}" />
+                <Frame Padding="15,0" HeightRequest="50"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="10">
                     <Entry Placeholder="https://example.com/news" 
                            PlaceholderColor="{StaticResource Gray400}"
-                           TextColor="White"
+                           TextColor="{StaticResource Gray950}"
                            VerticalOptions="Center" />
                 </Frame>
             </VerticalStackLayout>
 
             <!-- Goal Input -->
             <VerticalStackLayout Spacing="10">
-                <Label Text="YOUR GOAL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource Primary}" />
-                <Frame Padding="15,5" HeightRequest="120" BackgroundColor="#1A1A1A" BorderColor="#333333" CornerRadius="10">
+                <Label Text="YOUR GOAL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}" />
+                <Frame Padding="15,5" HeightRequest="120"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="10">
                     <Editor Placeholder="I want to know about new news entries with a title and date..." 
                             PlaceholderColor="{StaticResource Gray400}"
-                            TextColor="White"
+                            TextColor="{StaticResource Gray950}"
                             AutoSize="Disabled" />
                 </Frame>
                 <Label Text="Tip: Be specific about what info you want to extract." 
@@ -53,16 +59,26 @@
 
             <!-- Interval Picker -->
             <VerticalStackLayout Spacing="10">
-                <Label Text="CHECK INTERVAL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource Primary}" />
+                <Label Text="CHECK INTERVAL" FontSize="12" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}" />
                 <HorizontalStackLayout Spacing="10">
-                    <Frame Padding="10,5" BackgroundColor="#333333" CornerRadius="5" BorderColor="Transparent">
-                        <Label Text="Every 1 hour" TextColor="White" />
+                    <!-- Selected chip uses Primary -->
+                    <Frame Padding="10,5"
+                           BackgroundColor="{StaticResource Primary}"
+                           CornerRadius="5"
+                           BorderColor="Transparent">
+                        <Label Text="Every 1 hour" TextColor="{StaticResource White}" FontAttributes="Bold" />
                     </Frame>
-                    <Frame Padding="10,5" BackgroundColor="#1A1A1A" CornerRadius="5" BorderColor="#333333">
-                        <Label Text="Every 6 hours" TextColor="{StaticResource Gray300}" />
+                    <Frame Padding="10,5"
+                           BackgroundColor="{StaticResource SurfaceElevated}"
+                           CornerRadius="5"
+                           BorderColor="{StaticResource Gray300}">
+                        <Label Text="Every 6 hours" TextColor="{StaticResource Gray600}" />
                     </Frame>
-                    <Frame Padding="10,5" BackgroundColor="#1A1A1A" CornerRadius="5" BorderColor="#333333">
-                        <Label Text="Daily" TextColor="{StaticResource Gray300}" />
+                    <Frame Padding="10,5"
+                           BackgroundColor="{StaticResource SurfaceElevated}"
+                           CornerRadius="5"
+                           BorderColor="{StaticResource Gray300}">
+                        <Label Text="Daily" TextColor="{StaticResource Gray600}" />
                     </Frame>
                 </HorizontalStackLayout>
             </VerticalStackLayout>
@@ -70,7 +86,7 @@
             <!-- Action Button -->
             <Button Text="Generate Extraction Plan" 
                     BackgroundColor="{StaticResource Primary}" 
-                    TextColor="White" 
+                    TextColor="{StaticResource White}" 
                     FontAttributes="Bold" 
                     HeightRequest="55" 
                     CornerRadius="10" 
@@ -79,7 +95,7 @@
 
             <Label Text="Gemini will analyze the site to build your custom API." 
                    FontSize="12" 
-                   TextColor="{StaticResource Gray400}" 
+                   TextColor="{StaticResource Gray500}" 
                    HorizontalTextAlignment="Center" />
 
         </VerticalStackLayout>
