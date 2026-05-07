@@ -6,12 +6,22 @@ namespace AiApiApp
     {
         public App(IDatabaseService db)
         {
-            InitializeComponent();
+InitializeComponent();
+    MainPage = new AppShell();
 
-            // Initialise SQLite tables before any page loads
-            db.InitialiseAsync().GetAwaiter().GetResult();
-
-            MainPage = new AppShell();
+    // Starte die Initialisierung ohne den Main-Thread zu blockieren
+    Task.Run(async () => 
+    {
+        try 
+        {
+            await db.InitialiseAsync();
+        }
+        catch (Exception ex)
+        {
+            // Hier kannst du Fehler loggen
+            System.Diagnostics.Debug.WriteLine($"DB-Fehler: {ex.Message}");
+        }
+    });
         }
     }
 }
