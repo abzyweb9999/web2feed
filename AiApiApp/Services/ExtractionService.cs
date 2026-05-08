@@ -168,7 +168,15 @@ public class ExtractionService(
 
             package.Log.ResultsCount = package.Results.Count;
             package.Log.Status = "SUCCESS";
-            package.Trace.Add($"Successfully extracted {package.Results.Count} items.");
+            
+            if (package.Results.Count > 0)
+            {
+                package.Trace.Add($"Successfully extracted {package.Results.Count} items.");
+            }
+            else
+            {
+                package.Trace.Add("No items were extracted. The AI might need better instructions or the selectors might be incorrect.");
+            }
         }
         catch (Exception ex)
         {

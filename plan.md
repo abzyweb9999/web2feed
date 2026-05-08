@@ -64,3 +64,28 @@
 - [x] Implement background timer (cross-platform 15m interval)
 - [x] Wire to `App.xaml.cs` for startup
 - [x] Support `hourly`, `daily`, `weekly` schedules
+
+---
+
+## Phase 6 — Refinement & Next Steps 🏗️
+
+### 6.1 Prompt Engineering & Pipeline Reliability
+- [ ] Refine Gemini prompts to consistently produce multi-step pipelines.
+- [ ] Add few-shot examples to the prompt to demonstrate the "detector -> extractor" pattern.
+- [ ] Implement a validation step in `GeminiIntegrationService` that rejects pipelines missing a `css_selector` when extraction is expected.
+
+### 6.2 The "First-Run" Problem (Change Detector)
+- [ ] Research: How should `change_detector` behave on the very first run?
+  - Current: Treats as "changed" to ensure initial data capture.
+  - Problem: If the goal is *only* to notify on change, the first run might trigger a false positive.
+  - Solution: Consider a "silent initialization" mode or a flag to skip the first notification.
+- [ ] Implement a more robust state management for hashes (e.g., storing the initial hash during the "Test" phase).
+
+### 6.3 Extensive Testing
+- [ ] Test with at least 5 different site layouts (Blogs, E-commerce, News, Static).
+- [ ] Test "Detector-only" vs "Detector + Extractor" scenarios.
+- [ ] Verify error recovery handles CSS selector "drift" (when a site updates its classes).
+
+### 6.4 UI/UX Polish
+- [ ] Add a "Raw AI Output" toggle in the Test results to see the generated JSON.
+- [ ] Show the computed hash in the execution logs.

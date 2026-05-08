@@ -10,6 +10,7 @@ public class GeminiService
     private readonly HttpClient _httpClient;
     private readonly ILogger<GeminiService> _logger;
     private const string ApiKeyStorageKey = "gemini_api_key";
+    // <YOUR_GEMINI_API_KEY>
     private const string Url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
     public GeminiService(ILogger<GeminiService> logger)

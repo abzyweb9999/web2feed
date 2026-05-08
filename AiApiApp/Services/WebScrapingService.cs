@@ -154,7 +154,20 @@ public class WebScrapingService(
         var p = JsonSerializer.Deserialize<ChangeDetectorParams>(parameters.GetRawText(), options);
         if (p == null) return (true, string.Empty);
 
-        var targetNode = doc.DocumentNode.QuerySelector(p.ScopeSelector) ?? doc.DocumentNode;
+        HtmlNode? targetNode = null;
+        if (!string.IsNullOrWhiteSpace(p.ScopeSelector))
+        {
+            try
+            {
+                targetNode = doc.DocumentNode.QuerySelector(p.ScopeSelector);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Invalid scope selector: {Selector}", p.ScopeSelector);
+            }
+        }
+        
+        targetNode ??= doc.DocumentNode;
         var content = p.Mode == "hash" ? targetNode.InnerHtml : targetNode.InnerText;
         var currentHash = ComputeHash(content);
 
@@ -179,10 +192,25 @@ public class WebScrapingService(
     {
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var p = JsonSerializer.Deserialize<CssSelectorParams>(parameters.GetRawText(), options);
-        if (p == null) return new List<Dictionary<string, string>>();
+        if (p == null || string.IsNullOrWhiteSpace(p.Container)) 
+        {
+            _logger.LogWarning("Invalid or empty container selector in css_selector tool.");
+            return new List<Dictionary<string, string>>();
+        }
 
-        var containers = doc.DocumentNode.QuerySelectorAll(p.Container).ToList();
-        _logger.LogDebug("Found {Count} containers with selector '{Selector}'", containers.Count, p.Container);
+        _logger.LogInformation("Executing css_selector: Container='{Container}', FieldsCount={Count}", p.Container, p.Fields.Count);
+
+        List<HtmlNode> containers;
+        try
+        {
+            containers = doc.DocumentNode.QuerySelectorAll(p.Container).ToList();
+            _logger.LogInformation("css_selector: Found {Count} containers with selector '{Selector}'", containers.Count, p.Container);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Invalid container selector: {Selector}", p.Container);
+            return new List<Dictionary<string, string>>();
+        }
 
         var results = new List<Dictionary<string, string>>();
 
@@ -191,7 +219,23 @@ public class WebScrapingService(
             var item = new Dictionary<string, string>();
             foreach (var field in p.Fields)
             {
-                var node = container.QuerySelector(field.Value.Selector);
+                HtmlNode? node = null;
+                if (!string.IsNullOrWhiteSpace(field.Value.Selector))
+                {
+                    try
+                    {
+                        node = container.QuerySelector(field.Value.Selector);
+                        if (node == null)
+                        {
+                            _logger.LogDebug("css_selector: Field '{Field}' not found with selector '{Selector}'", field.Key, field.Value.Selector);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Invalid field selector: {Selector} for field {Field}", field.Value.Selector, field.Key);
+                    }
+                }
+
                 if (node != null)
                 {
                     string value = string.Empty;

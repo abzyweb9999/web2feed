@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using AiApiApp.Models;
+using Microsoft.Extensions.Logging;
 
 namespace AiApiApp.Services;
 
@@ -35,9 +36,12 @@ public interface IGeminiIntegrationService
 /// Wraps the low-level <see cref="GeminiService"/> and turns its structured
 /// responses into typed <see cref="ExtractionWorkflow"/> domain objects.
 /// </summary>
-public class GeminiIntegrationService(GeminiService geminiService) : IGeminiIntegrationService
+public class GeminiIntegrationService(
+    GeminiService geminiService,
+    ILogger<GeminiIntegrationService> logger) : IGeminiIntegrationService
 {
     private readonly GeminiService _gemini = geminiService;
+    private readonly ILogger<GeminiIntegrationService> _logger = logger;
 
     // ─── Prompt Templates ────────────────────────────────────────────────────
 
@@ -60,17 +64,21 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
                Parameters: { "mode": "hash"|"content", "scope_selector": "CSS selector" }
             2. 'css_selector': Use this to extract repeating structured data.
                Parameters: { 
-                 "container": "CSS selector for repeating item", 
+                 "container": "VALID non-empty CSS selector for repeating item", 
                  "fields": { 
-                   "field_name": { "selector": "CSS selector", "attribute": "attr_name"|null } 
+                   "field_name": { "selector": "VALID non-empty CSS selector", "attribute": "attr_name"|null } 
                  } 
                }
+
+            PIPELINE RULES:
+            - If the user intent involves extracting specific data (like news, prices, or list items), you MUST include a 'css_selector' tool in the pipeline.
+            - A pipeline consisting ONLY of a 'change_detector' is considered a failure. Use the 'change_detector' as a PRE-CHECK (step 0) followed by a 'css_selector' (step 1).
+            - All CSS selectors MUST be valid and MUST NOT be empty strings. If you cannot find a selector for a field, omit that field from the response.
 
             HTML:
             {{trimmedHtml}}
 
-            Create a pipeline that best fulfills the user intent. For example, if they want to monitor news, 
-            start with a 'change_detector' on the main container, then use 'css_selector' for the articles.
+            Create a full, multi-step pipeline that best fulfills the user intent.
             """;
     }
 
@@ -139,7 +147,19 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
         CancellationToken cancellationToken = default)
     {
         var prompt = BuildGeneratePrompt(request, html);
+        _logger.LogInformation("Requesting new workflow from Gemini for Request {Id}", request.Id);
+        
         var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(prompt, GetPipelineSchema());
+
+        if (pipeline != null)
+        {
+            var json = JsonSerializer.Serialize(pipeline, new JsonSerializerOptions { WriteIndented = true });
+            _logger.LogInformation("Gemini generated pipeline:\n{PipelineJson}", json);
+        }
+        else
+        {
+            _logger.LogWarning("Gemini returned null or invalid pipeline for Request {Id}", request.Id);
+        }
 
         return CreateWorkflowFromPipeline(request.Id, pipeline, version: 1);
     }
@@ -159,7 +179,19 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
         }
 
         var prompt = BuildRecoveryPrompt(request, brokenWorkflow, failedLog, html);
+        _logger.LogInformation("Requesting workflow RECOVERY from Gemini for Request {Id}, Version {Version}", request.Id, brokenWorkflow.Version);
+        
         var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(prompt, GetPipelineSchema());
+
+        if (pipeline != null)
+        {
+            var json = JsonSerializer.Serialize(pipeline, new JsonSerializerOptions { WriteIndented = true });
+            _logger.LogInformation("Gemini generated RECOVERY pipeline:\n{PipelineJson}", json);
+        }
+        else
+        {
+            _logger.LogWarning("Gemini returned null or invalid recovery pipeline for Request {Id}", request.Id);
+        }
 
         return CreateWorkflowFromPipeline(request.Id, pipeline, version: brokenWorkflow.Version + 1);
     }
