@@ -1,41 +1,45 @@
 using AiApiApp.Models;
+using Microsoft.Extensions.Logging;
 
 namespace AiApiApp.Services;
 
 /// <summary>
-/// Orchestrates the full extraction lifecycle for a single ExtractionRequest:
-///   1. Fetch HTML via WebScrapingService
-///   2. Ask GeminiService for extraction rules (if none exist yet)
-///   3. Apply rules to HTML
-///   4. Persist results and an ExecutionLog via DatabaseService
-///   5. Trigger error-recovery if extraction fails
-/// Phase 1: skeleton wired to real dependencies.
-/// Phases 2–4 will fill in the AI and HTML parsing bodies.
+/// Orchestrates the full extraction lifecycle for a single ExtractionRequest.
 /// </summary>
 public interface IExtractionService
 {
-    /// <summary>Runs the full extraction pipeline for the given request.</summary>
+    /// <summary>Runs the full extraction pipeline for the given request and persists results.</summary>
     Task<ExecutionLog> RunAsync(ExtractionRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>Manually triggers error-recovery: asks Gemini to update the workflow.</summary>
     Task RecoverAsync(ExtractionRequest request, ExecutionLog failedLog, CancellationToken cancellationToken = default);
+
+    /// <summary>Runs the full extraction pipeline WITHOUT persisting to the database.</summary>
+    Task<TestResultPackage> TestRunAsync(ExtractionRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Persists a successful test run package to the database.</summary>
+    Task CommitTestRunAsync(TestResultPackage package, CancellationToken cancellationToken = default);
 }
 
 /// <inheritdoc/>
 public class ExtractionService(
     IDatabaseService db,
     IWebScrapingService scraper,
-    IGeminiIntegrationService gemini) : IExtractionService
+    IGeminiIntegrationService gemini,
+    ILogger<ExtractionService> logger) : IExtractionService
 {
     private readonly IDatabaseService _db = db;
     private readonly IWebScrapingService _scraper = scraper;
     private readonly IGeminiIntegrationService _gemini = gemini;
+    private readonly ILogger<ExtractionService> _logger = logger;
 
     /// <inheritdoc/>
     public async Task<ExecutionLog> RunAsync(
         ExtractionRequest request,
         CancellationToken cancellationToken = default)
     {
+        _logger.LogInformation("Starting extraction run for Request {RequestId}", request.Id);
+        
         var log = new ExecutionLog
         {
             RequestId = request.Id,
@@ -53,17 +57,35 @@ public class ExtractionService(
             var workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
             if (workflow is null)
             {
-                // Phase 2: generate rules via Gemini
+                _logger.LogInformation("No active workflow found for Request {RequestId}. Generating new one.", request.Id);
                 workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
-                await _db.Workflows.AddAsync(workflow);
+                workflow.Id = await _db.Workflows.AddAsync(workflow);
             }
 
             // 3. Apply rules
-            var rawResults = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken);
+            var ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken);
+            log.ContentHash = ruleResult.ContentHash;
+            log.FailedTool = ruleResult.FailedTool;
+            log.FailedStepIndex = ruleResult.FailedStepIndex;
+
+            if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+            {
+                log.Status = "FAILED";
+                log.ErrorMessage = ruleResult.ErrorMessage;
+                return log;
+            }
+
+            if (ruleResult.StoppedByTool)
+            {
+                _logger.LogInformation("Extraction stopped by tool (e.g. change_detector).");
+                log.Status = "SUCCESS";
+                log.Notes = "Execution stopped by change detector (no changes).";
+                return log;
+            }
 
             // 4. Persist results
             int newCount = 0;
-            foreach (var raw in rawResults)
+            foreach (var raw in ruleResult.Results)
             {
                 var result = new ExtractionResult
                 {
@@ -81,12 +103,13 @@ public class ExtractionService(
                 newCount++;
             }
 
-            log.ResultsCount = rawResults.Count;
+            log.ResultsCount = ruleResult.Results.Count;
             log.NewResultsCount = newCount;
             log.Status = "SUCCESS";
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Extraction run failed for Request {RequestId}", request.Id);
             log.Status = "FAILED";
             log.ErrorMessage = ex.Message;
             log.ErrorStackTrace = ex.StackTrace;
@@ -105,6 +128,103 @@ public class ExtractionService(
     }
 
     /// <inheritdoc/>
+    public async Task<TestResultPackage> TestRunAsync(
+        ExtractionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("Starting TEST extraction run for {Url}", request.WebsiteUrl);
+        
+        var package = new TestResultPackage { Request = request };
+        package.Log = new ExecutionLog { StartTime = DateTime.UtcNow, Status = "TEST" };
+
+        try
+        {
+            // 1. Fetch HTML
+            var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
+            package.Log.ResponseSizeBytes = System.Text.Encoding.UTF8.GetByteCount(html);
+
+            // 2. Generate workflow (always generate for test)
+            package.Workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
+
+            // 3. Apply rules
+            var ruleResult = await _scraper.ApplyRulesAsync(html, package.Workflow, cancellationToken);
+            package.Results = ruleResult.Results;
+            package.Log.ContentHash = ruleResult.ContentHash;
+            package.Log.FailedTool = ruleResult.FailedTool;
+            package.Log.FailedStepIndex = ruleResult.FailedStepIndex;
+            
+            if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+            {
+                package.Log.Status = "FAILED";
+                package.Log.ErrorMessage = ruleResult.ErrorMessage;
+                package.Trace.Add($"Tool '{ruleResult.FailedTool}' failed: {ruleResult.ErrorMessage}");
+                return package;
+            }
+
+            if (ruleResult.StoppedByTool)
+            {
+                package.Trace.Add("Execution stopped by tool (e.g. change_detector).");
+            }
+
+            package.Log.ResultsCount = package.Results.Count;
+            package.Log.Status = "SUCCESS";
+            package.Trace.Add($"Successfully extracted {package.Results.Count} items.");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Test extraction run failed for {Url}", request.WebsiteUrl);
+            package.Log.Status = "FAILED";
+            package.Log.ErrorMessage = ex.Message;
+            package.Trace.Add($"Error: {ex.Message}");
+        }
+        finally
+        {
+            package.Log.EndTime = DateTime.UtcNow;
+        }
+
+        return package;
+    }
+
+    /// <inheritdoc/>
+    public async Task CommitTestRunAsync(TestResultPackage package, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("Committing test run results to database for {Url}", package.Request.WebsiteUrl);
+        
+        // 1. Save Request
+        int requestId = await _db.Requests.AddAsync(package.Request);
+        package.Request.Id = requestId;
+
+        // 2. Save Workflow
+        package.Workflow.RequestId = requestId;
+        int workflowId = await _db.Workflows.AddAsync(package.Workflow);
+        package.Workflow.Id = workflowId;
+
+        // 3. Save Results
+        foreach (var raw in package.Results)
+        {
+            var result = new ExtractionResult
+            {
+                RequestId = requestId,
+                ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
+                Title = raw.GetValueOrDefault("title"),
+                Description = raw.GetValueOrDefault("description"),
+                Content = raw.GetValueOrDefault("content"),
+                Link = raw.GetValueOrDefault("link"),
+                ImageUrl = raw.GetValueOrDefault("image"),
+                ExtractedAt = DateTime.UtcNow,
+                IsNew = true
+            };
+            await _db.Results.AddAsync(result);
+        }
+
+        // 4. Save Log
+        package.Log.RequestId = requestId;
+        await _db.Logs.AddAsync(package.Log);
+
+        _logger.LogInformation("Committed Request {RequestId} with {ResultCount} results.", requestId, package.Results.Count);
+    }
+
+    /// <inheritdoc/>
     public async Task RecoverAsync(
         ExtractionRequest request,
         ExecutionLog failedLog,
@@ -118,9 +238,28 @@ public class ExtractionService(
         workflow.LastErrorInfo = failedLog.ErrorMessage;
         await _db.Workflows.UpdateAsync(workflow);
 
-        // Ask Gemini for an updated workflow (Phase 2 will implement this)
-        var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
-        var recovered = await _gemini.RecoverWorkflowAsync(request, workflow, failedLog, html, cancellationToken);
-        await _db.Workflows.AddAsync(recovered);
+        // Update log to indicate recovery attempt
+        failedLog.ErrorRecoveryTriggered = true;
+        failedLog.RetryCount++;
+        await _db.Logs.UpdateAsync(failedLog);
+
+        _logger.LogInformation("Triggering recovery for Request {RequestId}, failed workflow {WorkflowId}, attempt {Attempt}", 
+            request.Id, workflow.Id, failedLog.RetryCount);
+
+        try
+        {
+            // Ask Gemini for an updated workflow
+            var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
+            var recovered = await _gemini.RecoverWorkflowAsync(request, workflow, failedLog, html, cancellationToken);
+            await _db.Workflows.AddAsync(recovered);
+            
+            _logger.LogInformation("Recovery successful for Request {RequestId}. New workflow version: {Version}", 
+                request.Id, recovered.Version);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Recovery failed for Request {RequestId}", request.Id);
+            throw;
+        }
     }
 }

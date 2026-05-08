@@ -2,27 +2,41 @@ using AiApiApp.Services;
 
 namespace AiApiApp
 {
-    public partial class App : Application
-    {
-        public App(IDatabaseService db)
-        {
-InitializeComponent();
-    MainPage = new AppShell();
+public partial class App : Application
+{
+    private readonly ISchedulingService _schedulingService;
 
-    // Starte die Initialisierung ohne den Main-Thread zu blockieren
-    Task.Run(async () => 
+    public App(IDatabaseService db, ISchedulingService schedulingService)
     {
-        try 
+        InitializeComponent();
+        _schedulingService = schedulingService;
+        MainPage = new AppShell();
+
+        // Start initialization and scheduling
+        Task.Run(async () => 
         {
-            await db.InitialiseAsync();
-        }
-        catch (Exception ex)
-        {
-            // Hier kannst du Fehler loggen
-            System.Diagnostics.Debug.WriteLine($"DB-Fehler: {ex.Message}");
-        }
-    });
-        }
+            try 
+            {
+                await db.InitialiseAsync();
+                _schedulingService.Start();
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Startup Error: {ex.Message}");
+            }
+        });
+    }
+
+    protected override void OnSleep()
+    {
+        base.OnSleep();
+        // Optionally stop or adjust scheduling when sleeping
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        // Resume scheduling if stopped
     }
 }
-
+}

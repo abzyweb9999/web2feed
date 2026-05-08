@@ -21,6 +21,10 @@
         <ShellContent Route="requests" ContentTemplate="{DataTemplate local:RequestsListPage}" Title="My Requests" />
     </FlyoutItem>
 
+    <FlyoutItem Title="Settings" Icon="settings_icon.png">
+        <ShellContent Route="settings" ContentTemplate="{DataTemplate local:SettingsPage}" Title="Settings" />
+    </FlyoutItem>
+
     <!-- Default Start Page -->
     <ShellContent Route="" ContentTemplate="{DataTemplate local:HomePage}" />
 

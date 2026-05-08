@@ -1,18 +1,26 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
 
 namespace AiApiApp.Services;
 
 public class GeminiService
 {
     private readonly HttpClient _httpClient;
-    private const string ApiKey = "<YOUR_GEMINI_API_KEY>"; // Keep from original for now
+    private readonly ILogger<GeminiService> _logger;
+    private const string ApiKeyStorageKey = "gemini_api_key";
     private const string Url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
 
-    public GeminiService()
+    public GeminiService(ILogger<GeminiService> logger)
     {
         _httpClient = new HttpClient();
+        _logger = logger;
+    }
+
+    private async Task<string?> GetApiKeyAsync()
+    {
+        return await SecureStorage.Default.GetAsync(ApiKeyStorageKey);
     }
 
     /// <summary>
@@ -20,6 +28,14 @@ public class GeminiService
     /// </summary>
     public async Task<string?> GenerateTextAsync(string prompt)
     {
+        var apiKey = await GetApiKeyAsync();
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            _logger.LogError("Gemini API Key is missing. Please set it in Settings.");
+            return null;
+        }
+
+        _logger.LogInformation("Sending text prompt to Gemini.");
         var requestBody = new
         {
             contents = new[]
@@ -28,7 +44,7 @@ public class GeminiService
             }
         };
 
-        return await SendRequestAsync(requestBody);
+        return await SendRequestAsync(requestBody, apiKey);
     }
 
     /// <summary>
@@ -36,6 +52,14 @@ public class GeminiService
     /// </summary>
     public async Task<T?> GenerateStructuredContentAsync<T>(string prompt, object jsonSchema)
     {
+        var apiKey = await GetApiKeyAsync();
+        if (string.IsNullOrEmpty(apiKey))
+        {
+            _logger.LogError("Gemini API Key is missing. Please set it in Settings.");
+            return default;
+        }
+
+        _logger.LogInformation("Sending structured content request to Gemini.");
         var requestBody = new
         {
             contents = new[]
@@ -49,7 +73,7 @@ public class GeminiService
             }
         };
 
-        var jsonResponse = await SendRequestAsync(requestBody);
+        var jsonResponse = await SendRequestAsync(requestBody, apiKey);
 
         if (string.IsNullOrEmpty(jsonResponse))
             return default;
@@ -63,18 +87,18 @@ public class GeminiService
         }
         catch (JsonException ex)
         {
-            Console.WriteLine($"Error deserializing response: {ex.Message}");
+            _logger.LogError(ex, "Error deserializing Gemini response.");
             return default;
         }
     }
 
-    private async Task<string?> SendRequestAsync(object requestBody)
+    private async Task<string?> SendRequestAsync(object requestBody, string apiKey)
     {
         var jsonContent = JsonSerializer.Serialize(requestBody);
         var content = new StringContent(jsonContent, Encoding.UTF8, "application/json");
 
         var requestMessage = new HttpRequestMessage(HttpMethod.Post, Url);
-        requestMessage.Headers.Add("X-goog-api-key", ApiKey);
+        requestMessage.Headers.Add("X-goog-api-key", apiKey);
         requestMessage.Content = content;
 
         try
@@ -84,7 +108,7 @@ public class GeminiService
             if (!response.IsSuccessStatusCode)
             {
                 var error = await response.Content.ReadAsStringAsync();
-                Console.WriteLine($"Error from Gemini API: {response.StatusCode} - {error}");
+                _logger.LogError("Gemini API Error: {StatusCode} - {Error}", response.StatusCode, error);
                 return null;
             }
 
@@ -93,7 +117,7 @@ public class GeminiService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"HTTP Request failed: {ex.Message}");
+            _logger.LogError(ex, "HTTP Request to Gemini failed.");
             return null;
         }
     }
@@ -118,7 +142,7 @@ public class GeminiService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Failed to parse Gemini response: {ex.Message}");
+            _logger.LogError(ex, "Failed to parse Gemini response JSON.");
         }
 
         return null;

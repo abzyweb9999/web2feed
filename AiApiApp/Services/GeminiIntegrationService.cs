@@ -6,14 +6,13 @@ namespace AiApiApp.Services;
 
 /// <summary>
 /// Higher-level Gemini contract used by ExtractionService.
-/// Focuses on domain operations (generate/recover workflows) rather than raw HTTP.
-/// The low-level GeminiService handles the actual API transport.
+/// Focuses on domain operations (generate/recover workflows) using a tool-based pipeline.
 /// </summary>
 public interface IGeminiIntegrationService
 {
     /// <summary>
     /// Asks Gemini to analyse the website HTML and the user's description,
-    /// then returns a new ExtractionWorkflow containing CSS-selector rules.
+    /// then returns a new ExtractionWorkflow containing a tool-based pipeline.
     /// </summary>
     Task<ExtractionWorkflow> GenerateWorkflowAsync(
         ExtractionRequest request,
@@ -33,9 +32,8 @@ public interface IGeminiIntegrationService
 }
 
 /// <summary>
-/// Wraps the low-level <see cref="GeminiService"/> and turns its raw text/JSON
+/// Wraps the low-level <see cref="GeminiService"/> and turns its structured
 /// responses into typed <see cref="ExtractionWorkflow"/> domain objects.
-/// Phase 2 will expand the prompt templates and parsing logic here.
 /// </summary>
 public class GeminiIntegrationService(GeminiService geminiService) : IGeminiIntegrationService
 {
@@ -45,7 +43,6 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
 
     private static string BuildGeneratePrompt(ExtractionRequest request, string html)
     {
-        // Trim HTML to avoid exceeding context limits
         const int MaxHtmlLength = 20_000;
         var trimmedHtml = html.Length > MaxHtmlLength
             ? html[..MaxHtmlLength] + "\n<!-- [HTML TRUNCATED] -->"
@@ -53,33 +50,56 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
 
         return $$"""
             You are a web-scraping expert. Analyse the HTML below and the user's intent,
-            then produce extraction rules as a JSON object.
+            then produce an extraction pipeline using the available tools.
 
             USER INTENT: {{request.Description}}
             WEBSITE URL: {{request.WebsiteUrl}}
 
+            AVAILABLE TOOLS:
+            1. 'change_detector': Use this to check if the content has changed before performing expensive extraction.
+               Parameters: { "mode": "hash"|"content", "scope_selector": "CSS selector" }
+            2. 'css_selector': Use this to extract repeating structured data.
+               Parameters: { 
+                 "container": "CSS selector for repeating item", 
+                 "fields": { 
+                   "field_name": { "selector": "CSS selector", "attribute": "attr_name"|null } 
+                 } 
+               }
+
             HTML:
             {{trimmedHtml}}
 
-            Respond ONLY with a valid JSON object in this exact format:
-            {
-              "extraction_rules": [
-                {
-                  "type": "css_selector",
-                  "container": "<CSS selector for the repeating item>",
-                  "fields": {
-                    "title": "<CSS selector for the title within the container>",
-                    "description": "<CSS selector for description>",
-                    "link": "<CSS selector or attribute for URL>",
-                    "date": "<CSS selector for date, if present>",
-                    "image": "<CSS selector for image src, if present>"
-                  }
-                }
-              ],
-              "confidence": <integer 0-100>,
-              "notes": "<any caveats about the rules>"
-            }
+            Create a pipeline that best fulfills the user intent. For example, if they want to monitor news, 
+            start with a 'change_detector' on the main container, then use 'css_selector' for the articles.
             """;
+    }
+
+    private static object GetPipelineSchema()
+    {
+        return new
+        {
+            type = "object",
+            properties = new
+            {
+                pipeline = new
+                {
+                    type = "array",
+                    items = new
+                    {
+                        type = "object",
+                        properties = new
+                        {
+                            tool = new { type = "string", @enum = new[] { "css_selector", "change_detector" } },
+                            parameters = new { type = "object" }
+                        },
+                        required = new[] { "tool", "parameters" }
+                    }
+                },
+                confidence = new { type = "integer" },
+                notes = new { type = "string" }
+            },
+            required = new[] { "pipeline", "confidence", "notes" }
+        };
     }
 
     private static string BuildRecoveryPrompt(
@@ -91,18 +111,22 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
         const int MaxHtmlLength = 15_000;
         var trimmedHtml = html.Length > MaxHtmlLength ? html[..MaxHtmlLength] : html;
 
+        var errorContext = log.FailedTool != null 
+            ? $"Tool '{log.FailedTool}' failed at step {log.FailedStepIndex}. ERROR: {log.ErrorMessage}"
+            : $"ERROR: {log.ErrorMessage}";
+
         return $$"""
-            The following extraction rules FAILED. Fix them.
+            The following extraction pipeline FAILED. Fix it.
 
             USER INTENT: {{request.Description}}
             WEBSITE URL:  {{request.WebsiteUrl}}
-            BROKEN RULES: {{broken.ExtractionRules}}
-            ERROR:        {{log.ErrorMessage}}
+            BROKEN PIPELINE: {{broken.ExtractionRules}}
+            FAILURE CONTEXT: {{errorContext}}
 
             CURRENT HTML:
             {{trimmedHtml}}
 
-            Respond ONLY with a corrected JSON object in the same format as before.
+            Respond with a corrected pipeline using the same schema.
             """;
     }
 
@@ -115,9 +139,9 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
         CancellationToken cancellationToken = default)
     {
         var prompt = BuildGeneratePrompt(request, html);
-        var responseJson = await _gemini.GenerateTextAsync(prompt);
+        var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(prompt, GetPipelineSchema());
 
-        return ParseWorkflowResponse(request.Id, responseJson, version: 1);
+        return CreateWorkflowFromPipeline(request.Id, pipeline, version: 1);
     }
 
     /// <inheritdoc/>
@@ -128,46 +152,30 @@ public class GeminiIntegrationService(GeminiService geminiService) : IGeminiInte
         string html,
         CancellationToken cancellationToken = default)
     {
-        var prompt = BuildRecoveryPrompt(request, brokenWorkflow, failedLog, html);
-        var responseJson = await _gemini.GenerateTextAsync(prompt);
+        // Add retry limit logic
+        if (failedLog.RetryCount >= 3)
+        {
+            throw new Exception("Maximum recovery attempts reached for this workflow.");
+        }
 
-        return ParseWorkflowResponse(request.Id, responseJson, version: brokenWorkflow.Version + 1);
+        var prompt = BuildRecoveryPrompt(request, brokenWorkflow, failedLog, html);
+        var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(prompt, GetPipelineSchema());
+
+        return CreateWorkflowFromPipeline(request.Id, pipeline, version: brokenWorkflow.Version + 1);
     }
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
-    private static ExtractionWorkflow ParseWorkflowResponse(int requestId, string? responseJson, int version)
+    private static ExtractionWorkflow CreateWorkflowFromPipeline(int requestId, ExtractionPipeline? pipeline, int version)
     {
-        int confidence = 70;
-        string rulesJson = "{}";
-
-        if (!string.IsNullOrWhiteSpace(responseJson))
-        {
-            try
-            {
-                // Gemini sometimes wraps the JSON in markdown fences — strip them
-                var cleaned = responseJson
-                    .Replace("```json", "").Replace("```", "").Trim();
-
-                using var doc = JsonDocument.Parse(cleaned);
-                var root = doc.RootElement;
-
-                if (root.TryGetProperty("confidence", out var conf))
-                    confidence = conf.GetInt32();
-
-                rulesJson = cleaned;
-            }
-            catch
-            {
-                // Parsing failed — store raw response as-is; ExtractionService will retry
-            }
-        }
+        string rulesJson = pipeline != null ? JsonSerializer.Serialize(pipeline) : "{}";
+        int confidence = pipeline?.Confidence ?? 0;
 
         return new ExtractionWorkflow
         {
             RequestId = requestId,
             ExtractionRules = rulesJson,
-            AiResponse = responseJson,
+            AiResponse = rulesJson, // Store the JSON as the AI response too
             Version = version,
             ConfidenceScore = confidence,
             IsActive = true,

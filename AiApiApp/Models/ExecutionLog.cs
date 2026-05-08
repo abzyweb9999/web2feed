@@ -103,4 +103,20 @@ public class ExecutionLog
     /// HTTP status code if applicable
     /// </summary>
     public int? HttpStatusCode { get; set; }
+
+    /// <summary>
+    /// Hash of the content scoped by the change detector tool.
+    /// Used to avoid redundant extraction if nothing changed.
+    /// </summary>
+    public string? ContentHash { get; set; }
+
+    /// <summary>
+    /// The name of the tool that failed (if any).
+    /// </summary>
+    public string? FailedTool { get; set; }
+
+    /// <summary>
+    /// The index of the tool in the pipeline that failed (0-based).
+    /// </summary>
+    public int? FailedStepIndex { get; set; }
 }

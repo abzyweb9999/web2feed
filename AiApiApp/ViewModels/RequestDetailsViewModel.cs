@@ -8,11 +8,12 @@ namespace AiApiApp.ViewModels;
 /// <summary>
 /// ViewModel for the Request Details page.
 /// Loads a single request with its results and execution logs,
-/// and allows the user to edit and save changes.
+/// and allows the user to edit, save, and manually run extraction.
 /// </summary>
 public class RequestDetailsViewModel : BaseViewModel
 {
     private readonly IDatabaseService _db;
+    private readonly IExtractionService _extractionService;
 
     private ExtractionRequest? _request;
     private ObservableCollection<ExtractionResult> _results = [];
@@ -20,15 +21,17 @@ public class RequestDetailsViewModel : BaseViewModel
     private int _resultCount;
     private int _successCount;
 
-    public RequestDetailsViewModel(IDatabaseService db)
+    public RequestDetailsViewModel(IDatabaseService db, IExtractionService extractionService)
     {
         _db = db;
+        _extractionService = extractionService;
         Title = "Request Details";
 
         LoadCommand = new Command<int>(async id => await LoadAsync(id));
         SaveCommand = new Command(async () => await SaveAsync(), CanSave);
         DeleteCommand = new Command(async () => await DeleteAsync());
         ToggleActiveCommand = new Command(async () => await ToggleActiveAsync());
+        RunNowCommand = new Command(async () => await RunNowAsync(), CanRunNow);
     }
 
     // ── Bound Properties ─────────────────────────────────────────────────────
@@ -41,6 +44,7 @@ public class RequestDetailsViewModel : BaseViewModel
         {
             SetProperty(ref _request, value);
             (SaveCommand as Command)?.ChangeCanExecute();
+            (RunNowCommand as Command)?.ChangeCanExecute();
             // Recompute all display properties that depend on Request
             OnPropertyChanged(nameof(Status));
             OnPropertyChanged(nameof(StatusColor));
@@ -117,6 +121,7 @@ public class RequestDetailsViewModel : BaseViewModel
     public ICommand SaveCommand { get; }
     public ICommand DeleteCommand { get; }
     public ICommand ToggleActiveCommand { get; }
+    public ICommand RunNowCommand { get; }
 
     // ── Methods ───────────────────────────────────────────────────────────────
 
@@ -136,22 +141,7 @@ public class RequestDetailsViewModel : BaseViewModel
                 return;
             }
 
-            var allResults = await _db.Results.GetAllAsync();
-            var reqResults = allResults
-                .Where(r => r.RequestId == requestId)
-                .OrderByDescending(r => r.ExtractedAt)
-                .ToList();
-            Results = new ObservableCollection<ExtractionResult>(reqResults);
-            ResultCount = reqResults.Count;
-            OnPropertyChanged(nameof(ResultsCount));
-
-            var allLogs = await _db.Logs.GetAllAsync();
-            var reqLogs = allLogs
-                .Where(l => l.RequestId == requestId)
-                .OrderByDescending(l => l.StartTime)
-                .ToList();
-            Logs = new ObservableCollection<ExecutionLog>(reqLogs);
-            SuccessCount = reqLogs.Count(l => l.Status == "SUCCESS");
+            await RefreshHistoryAsync();
         }
         catch (Exception ex)
         {
@@ -161,6 +151,21 @@ public class RequestDetailsViewModel : BaseViewModel
         {
             IsBusy = false;
         }
+    }
+
+    private async Task RefreshHistoryAsync()
+    {
+        if (Request == null) return;
+
+        var reqResults = await _db.Results.GetByRequestIdAsync(Request.Id);
+        Results = new ObservableCollection<ExtractionResult>(reqResults.OrderByDescending(r => r.ExtractedAt));
+        ResultCount = reqResults.Count();
+        OnPropertyChanged(nameof(ResultsCount));
+
+        var reqLogs = await _db.Logs.GetByRequestIdAsync(Request.Id);
+        Logs = new ObservableCollection<ExecutionLog>(reqLogs.OrderByDescending(l => l.StartTime));
+        SuccessCount = reqLogs.Count(l => l.Status == "SUCCESS");
+        OnPropertyChanged(nameof(LastRunRelative));
     }
 
     private bool CanSave() => Request is not null && !IsBusy;
@@ -202,5 +207,29 @@ public class RequestDetailsViewModel : BaseViewModel
         Request.LastModified = DateTime.UtcNow;
         await _db.Requests.UpdateAsync(Request);
         OnPropertyChanged(nameof(Request));
+    }
+
+    private bool CanRunNow() => Request is not null && !IsBusy;
+
+    public async Task RunNowAsync()
+    {
+        if (!CanRunNow() || Request is null) return;
+
+        IsBusy = true;
+        ClearError();
+
+        try
+        {
+            await _extractionService.RunAsync(Request);
+            await RefreshHistoryAsync();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Extraction failed: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 }

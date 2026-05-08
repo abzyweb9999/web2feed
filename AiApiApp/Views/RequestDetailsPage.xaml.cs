@@ -39,8 +39,12 @@ public partial class RequestDetailsPage : ContentPage
 
     private async void OnRunExtractionClicked(object sender, EventArgs e)
     {
-        // Placeholder until ExtractionService is plumbed in
-        await DisplayAlert("Running", "Extraction started — check your feed for results.", "OK");
+        if (_vm.RunNowCommand.CanExecute(null))
+        {
+            await _vm.RunNowAsync();
+            if (!_vm.HasError)
+                await DisplayAlert("Complete", "Extraction finished successfully.", "OK");
+        }
     }
 
     private async void OnDeleteClicked(object sender, EventArgs e)

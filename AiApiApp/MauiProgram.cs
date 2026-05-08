@@ -39,12 +39,19 @@ namespace AiApiApp
             builder.Services.AddHttpClient("scraper");
             builder.Services.AddSingleton<IWebScrapingService, WebScrapingService>();
 
+            // ── AI / Extraction ───────────────────────────────────────────────
+            builder.Services.AddSingleton<GeminiService>();
+            builder.Services.AddSingleton<IGeminiIntegrationService, GeminiIntegrationService>();
+            builder.Services.AddSingleton<IExtractionService, ExtractionService>();
+            builder.Services.AddSingleton<ISchedulingService, SchedulingService>();
+
             // ── ViewModels ────────────────────────────────────────────────────
             builder.Services.AddTransient<FeedViewModel>();
             builder.Services.AddTransient<RequestsViewModel>();
             builder.Services.AddTransient<AddRequestViewModel>();
             builder.Services.AddTransient<RequestDetailsViewModel>();
             builder.Services.AddTransient<ResultDetailsViewModel>();
+            builder.Services.AddTransient<SettingsViewModel>();
 
             // ── Views ─────────────────────────────────────────────────────────
             builder.Services.AddTransient<HomePage>();
@@ -53,6 +60,7 @@ namespace AiApiApp
             builder.Services.AddTransient<AddSourcePage>();
             builder.Services.AddTransient<RequestDetailsPage>();
             builder.Services.AddTransient<ResultDetailsPage>();
+            builder.Services.AddTransient<SettingsPage>();
 
             return builder.Build();
         }
