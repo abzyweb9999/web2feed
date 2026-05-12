@@ -69,17 +69,25 @@
 
 ## Phase 6 — Refinement & Next Steps 🏗️
 
-### 6.1 Prompt Engineering & Pipeline Reliability
-- [ ] Refine Gemini prompts to consistently produce multi-step pipelines.
-- [ ] Add few-shot examples to the prompt to demonstrate the "detector -> extractor" pattern.
-- [ ] Implement a validation step in `GeminiIntegrationService` that rejects pipelines missing a `css_selector` when extraction is expected.
+### 6.1 Pipeline Reliability & Prompt Engineering
+*Focus: Enhancing the precision of AI-generated pipelines and developer observability.*
+- [x] **Structured Output Enhancement**: Update the Gemini prompt and JSON schema to include:
+    - `Note`: A natural language explanation or direct response to the user's request.
+    - `CanProcess`: A boolean confirming if the AI successfully translated the request into a valid pipeline.
+    - *Handling*: If the request is outside app capabilities or requires clarification, `CanProcess` should be false, and `Note` should contain the reasoning/question.
+- [x] **Metadata Filtering Heuristics**: Update prompts to instruct Gemini to use `css_selector` prior to `change_detector` whenever possible. This ensures dynamic metadata (e.g., "Page last updated at...") doesn't trigger false positive change alerts.
+- [x] **Few-Shot Pattern Library**: Integrate examples in the system prompt for common patterns like "Detector -> Extractor" or "List Item Selection".
+- [x] **Internal Debugging Utility**: Add a toggleable, scrollable "Debug Results" area in the `AddSourcePage` (AddRequest View).
+    - *Functionality*: Displays the raw JSON pipeline and step-by-step execution results for "Test Runs" to aid prompt tuning.
+- [x] **Server-Side Validation**: Implement a validation step in `GeminiIntegrationService` to reject pipelines that attempt extraction without a grounding `css_selector`.
 
-### 6.2 The "First-Run" Problem (Change Detector)
-- [ ] Research: How should `change_detector` behave on the very first run?
-  - Current: Treats as "changed" to ensure initial data capture.
-  - Problem: If the goal is *only* to notify on change, the first run might trigger a false positive.
-  - Solution: Consider a "silent initialization" mode or a flag to skip the first notification.
-- [ ] Implement a more robust state management for hashes (e.g., storing the initial hash during the "Test" phase).
+### 6.2 Intelligent Change Detection & State Seeding
+*Focus: Eliminating false positives during initial setup and improving state persistence.*
+- [ ] **"Test Run" State Seeding**: Modify the "Test Run" logic in `ExtractionService` to capture the initial content hash.
+    - *Action*: If the user "Commits" the request after a successful test, save this initial hash as the baseline.
+- [ ] **First-Run Behavior Refinement**: Implement a "Silent Initialization" flag for the `change_detector`.
+    - *Logic*: If no previous hash exists (and wasn't seeded during test), the first run should store the hash but return `IsChanged: false` to prevent immediate false-positive notifications.
+- [ ] **Robust Hash Management**: Ensure `ExtractionWorkflow` state persists the `LastKnownHash` correctly between background execution cycles.
 
 ### 6.3 Extensive Testing
 - [ ] Test with at least 5 different site layouts (Blogs, E-commerce, News, Static).

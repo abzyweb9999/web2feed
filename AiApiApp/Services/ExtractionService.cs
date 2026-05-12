@@ -72,7 +72,95 @@ public class ExtractionService(
             {
                 log.Status = "FAILED";
                 log.ErrorMessage = ruleResult.ErrorMessage;
-                return log;
+
+                // Attempt recovery when CSS selector fails
+                if (ruleResult.FailedTool == "css_selector" && log.RetryCount < 3)
+                {
+                    _logger.LogWarning("CSS selector failed for Request {RequestId}. Attempting recovery...", request.Id);
+                    try
+                    {
+                        await RecoverAsync(request, log, cancellationToken);
+                        _logger.LogInformation("Recovery triggered for Request {RequestId}. Retrying extraction...", request.Id);
+
+                        // Re-fetch workflow after recovery
+                        workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
+                        if (workflow != null)
+                        {
+                            ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken);
+                            log.ContentHash = ruleResult.ContentHash;
+                            log.FailedTool = ruleResult.FailedTool;
+                            log.FailedStepIndex = ruleResult.FailedStepIndex;
+
+                            if (string.IsNullOrEmpty(ruleResult.ErrorMessage))
+                            {
+                                _logger.LogInformation("Recovery successful. Continuing extraction...");
+                                // Continue with extracted data
+                            }
+                            else
+                            {
+                                _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
+                                log.Status = "FAILED";
+                                log.ErrorMessage = ruleResult.ErrorMessage;
+                                return log;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Recovery attempt failed for Request {RequestId}", request.Id);
+                        log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
+                        log.Status = "FAILED";
+                        return log;
+                    }
+                }
+                else
+                {
+                    return log;
+                }
+            }
+
+            // Detect CSS selector silently returning zero results
+            if (ruleResult.Results.Count == 0 &&
+                string.IsNullOrEmpty(ruleResult.ErrorMessage) &&
+                ruleResult.FailedTool == null &&
+                log.RetryCount < 3)
+            {
+                _logger.LogWarning("CSS selector returned 0 results for Request {RequestId}. Attempting recovery...", request.Id);
+                try
+                {
+                    await RecoverAsync(request, log, cancellationToken);
+                    _logger.LogInformation("Recovery triggered for Request {RequestId}. Retrying extraction...", request.Id);
+
+                    // Re-fetch workflow after recovery
+                    workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
+                    if (workflow != null)
+                    {
+                        ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken);
+                        log.ContentHash = ruleResult.ContentHash;
+                        log.FailedTool = ruleResult.FailedTool;
+                        log.FailedStepIndex = ruleResult.FailedStepIndex;
+
+                        if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+                        {
+                            _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
+                            log.Status = "FAILED";
+                            log.ErrorMessage = ruleResult.ErrorMessage;
+                            return log;
+                        }
+
+                        if (ruleResult.Results.Count == 0)
+                        {
+                            _logger.LogWarning("Recovery produced 0 results again for Request {RequestId}. Continuing anyway.", request.Id);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Recovery attempt failed for Request {RequestId}", request.Id);
+                    log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
+                    log.Status = "FAILED";
+                    return log;
+                }
             }
 
             if (ruleResult.StoppedByTool)
@@ -152,13 +240,110 @@ public class ExtractionService(
             package.Log.ContentHash = ruleResult.ContentHash;
             package.Log.FailedTool = ruleResult.FailedTool;
             package.Log.FailedStepIndex = ruleResult.FailedStepIndex;
-            
+
             if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
             {
                 package.Log.Status = "FAILED";
                 package.Log.ErrorMessage = ruleResult.ErrorMessage;
                 package.Trace.Add($"Tool '{ruleResult.FailedTool}' failed: {ruleResult.ErrorMessage}");
-                return package;
+
+                // Attempt recovery when CSS selector fails
+                if (ruleResult.FailedTool == "css_selector" && package.Log.RetryCount < 3)
+                {
+                    _logger.LogWarning("CSS selector failed during test. Attempting recovery...");
+                    package.Trace.Add("CSS selector failed. Attempting recovery with Gemini...");
+                    try
+                    {
+                        var tempRequest = new ExtractionRequest
+                        {
+                            WebsiteUrl = request.WebsiteUrl,
+                            Description = request.Description
+                        };
+                        var recovered = await _gemini.RecoverWorkflowAsync(tempRequest, package.Workflow, package.Log, html, cancellationToken);
+                        package.Workflow = recovered;
+                        package.Trace.Add("Recovery successful. Retrying extraction...");
+
+                        ruleResult = await _scraper.ApplyRulesAsync(html, recovered, cancellationToken);
+                        package.Results = ruleResult.Results;
+                        package.Log.ContentHash = ruleResult.ContentHash;
+                        package.Log.FailedTool = ruleResult.FailedTool;
+                        package.Log.FailedStepIndex = ruleResult.FailedStepIndex;
+
+                        if (string.IsNullOrEmpty(ruleResult.ErrorMessage))
+                        {
+                            _logger.LogInformation("Recovery successful for test run.");
+                            package.Trace.Add("Recovery succeeded. Continuing with extracted data.");
+                        }
+                        else
+                        {
+                            _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
+                            package.Log.ErrorMessage = ruleResult.ErrorMessage;
+                            return package;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Recovery attempt failed during test");
+                        package.Log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
+                        package.Trace.Add($"Recovery failed: {ex.Message}");
+                        return package;
+                    }
+                }
+                else
+                {
+                    return package;
+                }
+            }
+
+            // Detect CSS selector silently returning zero results
+            if (ruleResult.Results.Count == 0 &&
+                string.IsNullOrEmpty(ruleResult.ErrorMessage) &&
+                ruleResult.FailedTool == null &&
+                package.Log.RetryCount < 3)
+            {
+                _logger.LogWarning("CSS selector returned 0 results during test. Attempting recovery...");
+                package.Trace.Add("CSS selector returned 0 results. Attempting recovery with Gemini...");
+                try
+                {
+                    var tempRequest = new ExtractionRequest
+                    {
+                        WebsiteUrl = request.WebsiteUrl,
+                        Description = request.Description
+                    };
+                    var recovered = await _gemini.RecoverWorkflowAsync(tempRequest, package.Workflow, package.Log, html, cancellationToken);
+                    package.Workflow = recovered;
+                    package.Trace.Add("Recovery successful. Retrying extraction...");
+
+                    ruleResult = await _scraper.ApplyRulesAsync(html, recovered, cancellationToken);
+                    package.Results = ruleResult.Results;
+                    package.Log.ContentHash = ruleResult.ContentHash;
+                    package.Log.FailedTool = ruleResult.FailedTool;
+                    package.Log.FailedStepIndex = ruleResult.FailedStepIndex;
+
+                    if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+                    {
+                        _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
+                        package.Log.ErrorMessage = ruleResult.ErrorMessage;
+                        return package;
+                    }
+
+                    if (ruleResult.Results.Count == 0)
+                    {
+                        _logger.LogWarning("Recovery produced 0 results again. Continuing anyway.");
+                        package.Trace.Add("Recovery produced 0 results. Continuing with empty set.");
+                    }
+                    else
+                    {
+                        package.Trace.Add($"Recovery succeeded! Found {ruleResult.Results.Count} items.");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Recovery attempt failed during test");
+                    package.Log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
+                    package.Trace.Add($"Recovery failed: {ex.Message}");
+                    return package;
+                }
             }
 
             if (ruleResult.StoppedByTool)
@@ -168,7 +353,7 @@ public class ExtractionService(
 
             package.Log.ResultsCount = package.Results.Count;
             package.Log.Status = "SUCCESS";
-            
+
             if (package.Results.Count > 0)
             {
                 package.Trace.Add($"Successfully extracted {package.Results.Count} items.");

@@ -21,7 +21,8 @@ public class ExtractionPipeline
 {
     public List<ToolCall> Pipeline { get; set; } = new();
     public int Confidence { get; set; }
-    public string Notes { get; set; } = string.Empty;
+    public string Note { get; set; } = string.Empty;
+    public bool CanProcess { get; set; }
 }
 
 /// <summary>

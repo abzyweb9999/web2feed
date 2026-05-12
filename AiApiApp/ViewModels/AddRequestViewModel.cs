@@ -23,6 +23,9 @@ public class AddRequestViewModel : BaseViewModel
     private TestResultPackage? _lastTestResult;
     private ObservableCollection<Dictionary<string, string>> _testResultsPreview = new();
     private string _testStatus = string.Empty;
+    private bool _showDebug;
+    private string _rawJsonPipeline = string.Empty;
+    private string _executionTrace = string.Empty;
 
     public AddRequestViewModel(IDatabaseService db, IExtractionService extractionService)
     {
@@ -33,6 +36,7 @@ public class AddRequestViewModel : BaseViewModel
         TestCommand = new Command(async () => await TestAsync(), CanTest);
         SaveCommand = new Command(async () => await SaveAsync(), CanSave);
         ClearCommand = new Command(Clear);
+        ToggleDebugCommand = new Command(() => ShowDebug = !ShowDebug);
     }
 
     // ── Bound Properties ─────────────────────────────────────────────────────
@@ -102,6 +106,24 @@ public class AddRequestViewModel : BaseViewModel
         set => SetProperty(ref _saveSucceeded, value);
     }
 
+    public bool ShowDebug
+    {
+        get => _showDebug;
+        set => SetProperty(ref _showDebug, value);
+    }
+
+    public string RawJsonPipeline
+    {
+        get => _rawJsonPipeline;
+        set => SetProperty(ref _rawJsonPipeline, value);
+    }
+
+    public string ExecutionTrace
+    {
+        get => _executionTrace;
+        set => SetProperty(ref _executionTrace, value);
+    }
+
     public int NewRequestId { get; private set; }
 
     // ── Commands ──────────────────────────────────────────────────────────────
@@ -109,6 +131,7 @@ public class AddRequestViewModel : BaseViewModel
     public ICommand TestCommand { get; }
     public ICommand SaveCommand { get; }
     public ICommand ClearCommand { get; }
+    public ICommand ToggleDebugCommand { get; }
 
     // ── Methods ───────────────────────────────────────────────────────────────
 
@@ -128,6 +151,9 @@ public class AddRequestViewModel : BaseViewModel
         if (!CanTest()) return;
 
         IsBusy = true;
+        (TestCommand as Command)?.ChangeCanExecute();
+        (SaveCommand as Command)?.ChangeCanExecute();
+        
         ClearError();
         TestStatus = "Analysing website and generating rules...";
         TestResultsPreview.Clear();
@@ -146,6 +172,15 @@ public class AddRequestViewModel : BaseViewModel
             };
 
             _lastTestResult = await _extractionService.TestRunAsync(request);
+
+            if (_lastTestResult.Workflow != null)
+            {
+                RawJsonPipeline = _lastTestResult.Workflow.ExtractionRules;
+            }
+            if (_lastTestResult.Trace != null)
+            {
+                ExecutionTrace = string.Join("\n", _lastTestResult.Trace);
+            }
 
             if (_lastTestResult.Log.Status == "SUCCESS")
             {
@@ -170,6 +205,8 @@ public class AddRequestViewModel : BaseViewModel
         finally
         {
             IsBusy = false;
+            (TestCommand as Command)?.ChangeCanExecute();
+            (SaveCommand as Command)?.ChangeCanExecute();
         }
     }
 
@@ -181,6 +218,9 @@ public class AddRequestViewModel : BaseViewModel
         if (!CanSave() || _lastTestResult == null) return;
 
         IsBusy = true;
+        (TestCommand as Command)?.ChangeCanExecute();
+        (SaveCommand as Command)?.ChangeCanExecute();
+        
         ClearError();
         SaveSucceeded = false;
 
@@ -197,6 +237,8 @@ public class AddRequestViewModel : BaseViewModel
         finally
         {
             IsBusy = false;
+            (TestCommand as Command)?.ChangeCanExecute();
+            (SaveCommand as Command)?.ChangeCanExecute();
         }
     }
 
@@ -221,6 +263,9 @@ public class AddRequestViewModel : BaseViewModel
         _lastTestResult = null;
         TestResultsPreview.Clear();
         TestStatus = string.Empty;
+        RawJsonPipeline = string.Empty;
+        ExecutionTrace = string.Empty;
+        ShowDebug = false;
         ClearError();
         SaveSucceeded = false;
     }

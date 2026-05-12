@@ -106,6 +106,35 @@
                    FontAttributes="Bold"
                    HorizontalTextAlignment="Center" />
 
+            <!-- Debug Area -->
+            <VerticalStackLayout Spacing="5" IsVisible="{Binding TestStatus, Converter={StaticResource StringNotEmptyConverter}}">
+                <Button Text="Toggle Debug Results" 
+                        Command="{Binding ToggleDebugCommand}"
+                        BackgroundColor="Transparent"
+                        TextColor="{StaticResource Primary}"
+                        FontSize="12"
+                        HeightRequest="30"
+                        Padding="0"/>
+                
+                <Frame IsVisible="{Binding ShowDebug}"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="8"
+                       Padding="10">
+                    <VerticalStackLayout Spacing="10">
+                        <Label Text="RAW JSON PIPELINE" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}"/>
+                        <ScrollView MaximumHeightRequest="200">
+                            <Label Text="{Binding RawJsonPipeline}" FontSize="10" TextColor="{StaticResource Gray400}" FontFamily="Monospace" />
+                        </ScrollView>
+
+                        <Label Text="EXECUTION TRACE" FontSize="10" FontAttributes="Bold" TextColor="{StaticResource SecondaryDarkText}" Margin="0,10,0,0"/>
+                        <ScrollView MaximumHeightRequest="150">
+                            <Label Text="{Binding ExecutionTrace}" FontSize="10" TextColor="{StaticResource Gray400}" FontFamily="Monospace" />
+                        </ScrollView>
+                    </VerticalStackLayout>
+                </Frame>
+            </VerticalStackLayout>
+
             <!-- Test Button -->
             <Button Text="Test Extraction"
                     BackgroundColor="{StaticResource Primary}"

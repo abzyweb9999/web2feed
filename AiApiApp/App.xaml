@@ -17,6 +17,7 @@
             <conv:StatusToColorConverter      x:Key="StatusToColor" />
             <conv:StringNotEmptyConverter     x:Key="StringNotEmptyConverter" />
             <conv:InverseBoolConverter        x:Key="InverseBoolConverter" />
+            <conv:BoolToNewBadgeConverter     x:Key="BoolToNewBadge" />
         </ResourceDictionary>
     </Application.Resources>
 </Application>
