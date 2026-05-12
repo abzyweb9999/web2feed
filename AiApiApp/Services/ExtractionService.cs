@@ -423,20 +423,38 @@ public class ExtractionService(
         ExecutionLog failedLog,
         CancellationToken cancellationToken = default)
     {
+        // Skip recovery if request hasn't been persisted yet (test flow)
+        if (request.Id == 0)
+        {
+            _logger.LogWarning("Cannot recover: Request {RequestId} has not been saved yet.", request.Id);
+            return;
+        }
+
         var workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
         if (workflow is null) return;
 
-        // Deactivate the broken workflow
-        workflow.IsActive = false;
-        workflow.LastErrorInfo = failedLog.ErrorMessage;
-        await _db.Workflows.UpdateAsync(workflow);
+        // Only deactivate if workflow has been persisted (has a PK)
+        if (workflow.Id > 0)
+        {
+            workflow.IsActive = false;
+            workflow.LastErrorInfo = failedLog.ErrorMessage;
+            await _db.Workflows.UpdateAsync(workflow);
+        }
 
         // Update log to indicate recovery attempt
-        failedLog.ErrorRecoveryTriggered = true;
-        failedLog.RetryCount++;
-        await _db.Logs.UpdateAsync(failedLog);
+        if (failedLog.Id > 0)
+        {
+            failedLog.ErrorRecoveryTriggered = true;
+            failedLog.RetryCount++;
+            await _db.Logs.UpdateAsync(failedLog);
+        }
+        else
+        {
+            failedLog.ErrorRecoveryTriggered = true;
+            failedLog.RetryCount++;
+        }
 
-        _logger.LogInformation("Triggering recovery for Request {RequestId}, failed workflow {WorkflowId}, attempt {Attempt}", 
+        _logger.LogInformation("Triggering recovery for Request {RequestId}, failed workflow {WorkflowId}, attempt {Attempt}",
             request.Id, workflow.Id, failedLog.RetryCount);
 
         try
@@ -445,8 +463,8 @@ public class ExtractionService(
             var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
             var recovered = await _gemini.RecoverWorkflowAsync(request, workflow, failedLog, html, cancellationToken);
             await _db.Workflows.AddAsync(recovered);
-            
-            _logger.LogInformation("Recovery successful for Request {RequestId}. New workflow version: {Version}", 
+
+            _logger.LogInformation("Recovery successful for Request {RequestId}. New workflow version: {Version}",
                 request.Id, recovered.Version);
         }
         catch (Exception ex)
