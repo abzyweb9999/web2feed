@@ -73,8 +73,8 @@ public class ExtractionService(
                 log.Status = "FAILED";
                 log.ErrorMessage = ruleResult.ErrorMessage;
 
-                // Attempt recovery when CSS selector fails
-                if (ruleResult.FailedTool == "css_selector" && log.RetryCount < 3)
+                // Attempt recovery when CSS selector fails (only if request is persisted)
+                if (ruleResult.FailedTool == "css_selector" && log.RetryCount < 3 && request.Id > 0)
                 {
                     _logger.LogWarning("CSS selector failed for Request {RequestId}. Attempting recovery...", request.Id);
                     try
@@ -119,11 +119,12 @@ public class ExtractionService(
                 }
             }
 
-            // Detect CSS selector silently returning zero results
+            // Detect CSS selector silently returning zero results (only attempt recovery if request is persisted)
             if (ruleResult.Results.Count == 0 &&
                 string.IsNullOrEmpty(ruleResult.ErrorMessage) &&
                 ruleResult.FailedTool == null &&
-                log.RetryCount < 3)
+                log.RetryCount < 3 &&
+                request.Id > 0)
             {
                 _logger.LogWarning("CSS selector returned 0 results for Request {RequestId}. Attempting recovery...", request.Id);
                 try
