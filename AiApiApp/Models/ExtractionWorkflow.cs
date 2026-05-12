@@ -1,4 +1,5 @@
 using System;
+using SQLite;
 
 namespace AiApiApp.Models;
 
@@ -11,6 +12,7 @@ public class ExtractionWorkflow
     /// <summary>
     /// Primary key - unique identifier
     /// </summary>
+    [PrimaryKey]
     public int Id { get; set; }
 
     /// <summary>
