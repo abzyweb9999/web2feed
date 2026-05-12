@@ -38,14 +38,20 @@ public class ExtractionService(
         ExtractionRequest request,
         CancellationToken cancellationToken = default)
     {
+        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Starting extraction run");
+        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Request object: Id={request?.Id}, Url={request?.WebsiteUrl}");
+
         _logger.LogInformation("Starting extraction run for Request {RequestId}", request.Id);
-        
+        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] After logging: request.Id={request.Id}");
+
         var log = new ExecutionLog
         {
             RequestId = request.Id,
             StartTime = DateTime.UtcNow,
             IsScheduled = true
         };
+
+        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Created ExecutionLog with RequestId={log.RequestId}");
 
         try
         {
@@ -55,11 +61,20 @@ public class ExtractionService(
 
             // 2. Ensure we have extraction rules
             var workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] GetActiveByRequestIdAsync returned: workflow={workflow?.Id ?? 0}, requestId={request.Id}");
+
             if (workflow is null)
             {
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] No active workflow found for Request {request.Id}. Generating new one.");
                 _logger.LogInformation("No active workflow found for Request {RequestId}. Generating new one.", request.Id);
                 workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Generated workflow, now saving to database");
                 workflow.Id = await _db.Workflows.AddAsync(workflow);
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Workflow saved with ID: {workflow.Id}");
+            }
+            else
+            {
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Using existing workflow with ID: {workflow.Id}");
             }
 
             // 3. Apply rules

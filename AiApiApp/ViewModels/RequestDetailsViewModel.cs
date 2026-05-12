@@ -134,17 +134,23 @@ public class RequestDetailsViewModel : BaseViewModel
 
         try
         {
+            System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.LoadAsync] Loading request with ID: {requestId}");
             Request = await _db.Requests.GetByIdAsync(requestId);
+            System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.LoadAsync] Loaded request: Id={Request?.Id}, Url={Request?.WebsiteUrl}");
+
             if (Request is null)
             {
+                System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.LoadAsync] Request not found for ID {requestId}");
                 ErrorMessage = "Request not found.";
                 return;
             }
 
+            System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.LoadAsync] Request successfully loaded. ID: {Request.Id}, Description: {Request.Description}");
             await RefreshHistoryAsync();
         }
         catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.LoadAsync] Error loading request: {ex}");
             ErrorMessage = $"Failed to load details: {ex.Message}";
         }
         finally
@@ -215,16 +221,22 @@ public class RequestDetailsViewModel : BaseViewModel
     {
         if (!CanRunNow() || Request is null) return;
 
+        System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.RunNowAsync] Starting extraction for Request ID: {Request.Id}");
+        System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.RunNowAsync] Request details: Id={Request.Id}, Url={Request.WebsiteUrl}, Description={Request.Description}");
+
         IsBusy = true;
         ClearError();
 
         try
         {
+            System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.RunNowAsync] Calling _extractionService.RunAsync with Request.Id={Request.Id}");
             await _extractionService.RunAsync(Request);
+            System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.RunNowAsync] Extraction completed successfully");
             await RefreshHistoryAsync();
         }
         catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine($"[RequestDetailsViewModel.RunNowAsync] Extraction failed: {ex}");
             ErrorMessage = $"Extraction failed: {ex.Message}";
         }
         finally

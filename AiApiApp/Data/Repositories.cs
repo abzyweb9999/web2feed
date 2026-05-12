@@ -18,8 +18,20 @@ public abstract class BaseRepository<T>(AppDatabase db) : IRepository<T>
 
     public Task<List<T>> GetAllAsync() => _conn.Table<T>().ToListAsync();
 
-    public async Task<T?> GetByIdAsync(int id) =>
-        await _conn.FindAsync<T>(id);
+    public async Task<T?> GetByIdAsync(int id)
+    {
+        System.Diagnostics.Debug.WriteLine($"[BaseRepository.GetByIdAsync] Looking up {typeof(T).Name} with id={id}");
+        var result = await _conn.FindAsync<T>(id);
+        if (result != null)
+        {
+            System.Diagnostics.Debug.WriteLine($"[BaseRepository.GetByIdAsync] Found {typeof(T).Name}: {result}");
+        }
+        else
+        {
+            System.Diagnostics.Debug.WriteLine($"[BaseRepository.GetByIdAsync] No {typeof(T).Name} found with id={id}");
+        }
+        return result;
+    }
 
     public async Task<int> AddAsync(T entity)
     {
