@@ -55,15 +55,20 @@ public class SchedulingService(
 
         _isProcessing = true;
         _logger.LogInformation("Checking for due extractions...");
+        System.Diagnostics.Debug.WriteLine($"[SchedulingService] Checking for due extractions...");
 
         try
         {
             var requests = await _db.Requests.GetAllAsync();
             var activeRequests = requests.Where(r => r.IsActive).ToList();
+            System.Diagnostics.Debug.WriteLine($"[SchedulingService] Found {requests.Count} total requests, {activeRequests.Count} active.");
 
             foreach (var request in activeRequests)
             {
-                if (IsDue(request))
+                bool due = IsDue(request);
+                System.Diagnostics.Debug.WriteLine($"[SchedulingService] Request {request.Id} (Schedule: {request.Schedule}, LastRun: {request.LastRun}): IsDue = {due}");
+
+                if (due)
                 {
                     _logger.LogInformation("Request {Id} is due. Running extraction...", request.Id);
                     await _extractionService.RunAsync(request, ct);

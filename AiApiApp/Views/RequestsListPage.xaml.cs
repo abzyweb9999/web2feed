@@ -23,10 +23,10 @@ public partial class RequestsListPage : ContentPage
 
     // FAB and empty-state button both navigate to the Add Source page
     private async void OnAddClicked(object sender, EventArgs e) =>
-        await Shell.Current.GoToAsync($"/{nameof(AddSourcePage)}");
+        await Shell.Current.GoToAsync(nameof(AddSourcePage));
 
     private async void OnCreateClicked(object sender, EventArgs e) =>
-        await Shell.Current.GoToAsync($"/{nameof(AddSourcePage)}");
+        await Shell.Current.GoToAsync(nameof(AddSourcePage));
 
     // Swipe-left "Delete" — asks for confirmation then delegates to the VM
     private async void OnSwipeDeleteClicked(object sender, EventArgs e)

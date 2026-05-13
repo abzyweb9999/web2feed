@@ -118,7 +118,7 @@
                            FontSize="14" />
                     <Label Grid.Column="1"
                            Text="{Binding ResultsCount}"
-                           TextColor="{StaticResource Primary}"
+                           TextColor="{StaticResource PrimaryDark}"
                            FontSize="18"
                            FontAttributes="Bold" />
                 </Grid>
@@ -155,7 +155,7 @@
                                     <Label Grid.Column="2"
                                            Text="{Binding ResultsCount, StringFormat='{0} items'}"
                                            FontSize="11"
-                                           TextColor="{StaticResource Primary}"
+                                           TextColor="{StaticResource PrimaryDark}"
                                            VerticalOptions="Center" />
                                 </Grid>
                             </Frame>

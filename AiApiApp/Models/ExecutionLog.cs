@@ -11,9 +11,9 @@ namespace AiApiApp.Models;
 public class ExecutionLog
 {
     /// <summary>
-    /// Primary key - unique identifier
+    /// Primary key
     /// </summary>
-    [PrimaryKey]
+    [PrimaryKey, AutoIncrement]
     public int Id { get; set; }
 
     /// <summary>

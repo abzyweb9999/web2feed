@@ -46,6 +46,8 @@ public class ResultDetailsViewModel : BaseViewModel
             OnPropertyChanged(nameof(ConfidenceScore));
             OnPropertyChanged(nameof(ConfidenceColor));
             OnPropertyChanged(nameof(SourceUrl));
+            OnPropertyChanged(nameof(HasOriginalLink));
+            OnPropertyChanged(nameof(HasSourceLink));
         }
     }
 
@@ -68,6 +70,9 @@ public class ResultDetailsViewModel : BaseViewModel
     }
 
     public string SourceUrl => _result?.Link ?? _sourceRequest?.WebsiteUrl ?? string.Empty;
+
+    public bool HasOriginalLink => !string.IsNullOrWhiteSpace(_result?.Link);
+    public bool HasSourceLink => !string.IsNullOrWhiteSpace(SourceUrl);
 
     /// <summary>Accent colour for the source indicator bar — cycles based on RequestId.</summary>
     public Color SourceColor
@@ -210,16 +215,49 @@ public class ResultDetailsViewModel : BaseViewModel
 
     private async Task OpenSourceAsync()
     {
-        var url = SourceUrl;
-        if (!string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url, UriKind.Absolute, out _))
-            await Launcher.OpenAsync(url);
+        await OpenUrlAsync(SourceUrl);
     }
 
     private async Task OpenOriginalAsync()
     {
-        var url = _result?.Link;
-        if (!string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url, UriKind.Absolute, out _))
-            await Launcher.OpenAsync(url);
+        await OpenUrlAsync(_result?.Link);
+    }
+
+    private async Task OpenUrlAsync(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        try
+        {
+            // If it's a relative URL, try to make it absolute using the source request URL
+            if (!url.StartsWith("http", StringComparison.OrdinalIgnoreCase) && _sourceRequest != null)
+            {
+                if (Uri.TryCreate(_sourceRequest.WebsiteUrl, UriKind.Absolute, out var baseUri))
+                {
+                    if (Uri.TryCreate(baseUri, url, out var combinedUri))
+                    {
+                        url = combinedUri.ToString();
+                    }
+                }
+            }
+
+            if (Uri.TryCreate(url, UriKind.Absolute, out var finalUri))
+            {
+                // Try Browser first (better for web), fallback to Launcher if not supported or fails
+                try 
+                {
+                    await Browser.Default.OpenAsync(finalUri, BrowserLaunchMode.External);
+                }
+                catch (Exception ex) when (ex is NotSupportedException || ex is PlatformNotSupportedException)
+                {
+                    await Launcher.Default.OpenAsync(finalUri);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to open URL: {ex.Message}");
+        }
     }
 }
 

@@ -9,12 +9,12 @@
     BackgroundColor="{StaticResource Secondary}">
 
     <!-- Flyout Menu Items -->
-    <FlyoutItem Title="Dashboard" Icon="home_icon.png">
-        <ShellContent Route="home" ContentTemplate="{DataTemplate local:HomePage}" Title="Dashboard" />
-    </FlyoutItem>
-
     <FlyoutItem Title="Feed" Icon="feed_icon.png">
         <ShellContent Route="feed" ContentTemplate="{DataTemplate local:FeedPage}" Title="Your Feed" />
+    </FlyoutItem>
+
+    <FlyoutItem Title="Dashboard" Icon="home_icon.png">
+        <ShellContent Route="home" ContentTemplate="{DataTemplate local:HomePage}" Title="Dashboard" />
     </FlyoutItem>
 
     <FlyoutItem Title="Requests" Icon="list_icon.png">
@@ -26,6 +26,6 @@
     </FlyoutItem>
 
     <!-- Default Start Page -->
-    <ShellContent Route="" ContentTemplate="{DataTemplate local:HomePage}" />
+    <ShellContent Route="" ContentTemplate="{DataTemplate local:FeedPage}" />
 
 </Shell>

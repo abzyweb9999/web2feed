@@ -10,7 +10,6 @@ public partial class App : Application
     {
         InitializeComponent();
         _schedulingService = schedulingService;
-        MainPage = new AppShell();
 
         // Start initialization and scheduling
         Task.Run(async () => 
@@ -37,6 +36,11 @@ public partial class App : Application
     {
         base.OnResume();
         // Resume scheduling if stopped
+    }
+
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        return new Window(new AppShell());
     }
 }
 }

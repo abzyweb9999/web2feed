@@ -7,9 +7,9 @@
     <!-- Note: For Android please see also Platforms\Android\Resources\values\colors.xml -->
 
     <!-- Brand / accent palette -->
-    <Color x:Key="Primary">#7C4DFF</Color>
-    <Color x:Key="PrimaryDark">#B39DFF</Color>
-    <Color x:Key="PrimaryDarkText">#1A1033</Color>
+    <Color x:Key="Primary">#6366F1</Color>
+    <Color x:Key="PrimaryDark">#A5B4FC</Color>
+    <Color x:Key="PrimaryDarkText">#1E1B4B</Color>
     <Color x:Key="Secondary">#1E1B2E</Color>
     <Color x:Key="SecondaryDarkText">#C4B5FD</Color>
     <Color x:Key="Tertiary">#03DAC6</Color>

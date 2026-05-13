@@ -35,9 +35,26 @@ public abstract class BaseRepository<T>(AppDatabase db) : IRepository<T>
 
     public async Task<int> AddAsync(T entity)
     {
+        System.Diagnostics.Debug.WriteLine($"[BaseRepository.AddAsync] Inserting {typeof(T).Name}");
         await _conn.InsertAsync(entity);
-        // sqlite-net sets the PK on the object after insert; cast to retrieve it
-        return (int)(_conn.ExecuteScalarAsync<long>("SELECT last_insert_rowid()").Result);
+
+        // After insert, check if the entity's ID property was auto-set
+        var idProperty = typeof(T).GetProperty("Id");
+        if (idProperty != null)
+        {
+            var id = (int?)idProperty.GetValue(entity) ?? 0;
+            System.Diagnostics.Debug.WriteLine($"[BaseRepository.AddAsync] After InsertAsync, Id property on entity: {id}");
+            if (id > 0)
+            {
+                System.Diagnostics.Debug.WriteLine($"[BaseRepository.AddAsync] Returning entity's ID: {id}");
+                return id;
+            }
+        }
+
+        // Fallback: get last insert rowid
+        var lastId = await _conn.ExecuteScalarAsync<long>("SELECT last_insert_rowid()");
+        System.Diagnostics.Debug.WriteLine($"[BaseRepository.AddAsync] last_insert_rowid() returned: {lastId}");
+        return (int)lastId;
     }
 
     public Task UpdateAsync(T entity) => _conn.UpdateAsync(entity);

@@ -79,7 +79,7 @@
                                 <Label Text="{Binding RequestId, StringFormat='Source #{0}'}"
                                        FontSize="12"
                                        FontAttributes="Bold"
-                                       TextColor="{StaticResource Primary}" />
+                                       TextColor="{StaticResource PrimaryDark}" />
                                 <Label Text="•" TextColor="{StaticResource Gray400}" />
                                 <Label Text="{Binding ExtractedAt, StringFormat='{0:g}'}"
                                        FontSize="12"
@@ -106,13 +106,13 @@
                             <Grid Grid.Row="2" ColumnDefinitions="*, Auto" Padding="15,10">
                                 <Label Text="View Result"
                                        FontSize="12"
-                                       TextColor="{StaticResource Primary}"
+                                       TextColor="{StaticResource PrimaryDark}"
                                        VerticalOptions="Center" />
                                 <Label Grid.Column="1"
                                        Text="{Binding IsNew, Converter={StaticResource BoolToNewBadge}, FallbackValue=''}"
                                        FontSize="11"
                                        FontAttributes="Bold"
-                                       TextColor="{StaticResource Primary}"
+                                       TextColor="{StaticResource PrimaryDark}"
                                        VerticalOptions="Center" />
                             </Grid>
                         </Grid>

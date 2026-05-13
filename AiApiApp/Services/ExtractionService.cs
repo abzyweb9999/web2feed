@@ -82,6 +82,7 @@ public class ExtractionService(
             log.ContentHash = ruleResult.ContentHash;
             log.FailedTool = ruleResult.FailedTool;
             log.FailedStepIndex = ruleResult.FailedStepIndex;
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Applied rules. Results count: {ruleResult.Results.Count}, ErrorMessage: '{ruleResult.ErrorMessage}', FailedTool: '{ruleResult.FailedTool}'");
 
             if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
             {
@@ -188,28 +189,50 @@ public class ExtractionService(
             }
 
             // 4. Persist results
+            var existingResults = await _db.Results.GetByRequestIdAsync(request.Id);
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Persisting {ruleResult.Results.Count} results to DB for Request {request.Id}...");
             int newCount = 0;
             foreach (var raw in ruleResult.Results)
             {
+                var title = raw.GetValueOrDefault("title");
+                var link = raw.GetValueOrDefault("link");
+
+                bool isDuplicate = false;
+                if (!string.IsNullOrEmpty(link))
+                {
+                    isDuplicate = existingResults.Any(r => r.Link == link);
+                }
+                else if (!string.IsNullOrEmpty(title))
+                {
+                    isDuplicate = existingResults.Any(r => r.Title == title);
+                }
+
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Processing result: Title='{title}', Link='{link}', IsDuplicate={isDuplicate}");
+
                 var result = new ExtractionResult
                 {
                     RequestId = request.Id,
                     ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
-                    Title = raw.GetValueOrDefault("title"),
+                    Title = title,
                     Description = raw.GetValueOrDefault("description"),
                     Content = raw.GetValueOrDefault("content"),
-                    Link = raw.GetValueOrDefault("link"),
+                    Link = link,
                     ImageUrl = raw.GetValueOrDefault("image"),
                     ExtractedAt = DateTime.UtcNow,
-                    IsNew = true
+                    IsNew = !isDuplicate,
+                    IsDuplicate = isDuplicate
                 };
                 await _db.Results.AddAsync(result);
-                newCount++;
+                if (!isDuplicate)
+                {
+                    newCount++;
+                }
             }
 
             log.ResultsCount = ruleResult.Results.Count;
             log.NewResultsCount = newCount;
             log.Status = "SUCCESS";
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Successfully persisted {newCount} new results.");
         }
         catch (Exception ex)
         {

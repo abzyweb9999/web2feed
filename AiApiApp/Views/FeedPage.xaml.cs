@@ -21,7 +21,7 @@ public partial class FeedPage : ContentPage
     }
 
     private async void OnAddSourceClicked(object sender, EventArgs e) =>
-        await Shell.Current.GoToAsync($"/{nameof(AddSourcePage)}");
+        await Shell.Current.GoToAsync(nameof(AddSourcePage));
 
     private async void OnFeedItemTapped(object sender, TappedEventArgs e)
     {

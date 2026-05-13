@@ -12,7 +12,7 @@ public class ExtractionResult
     /// <summary>
     /// Primary key - unique identifier
     /// </summary>
-    [PrimaryKey]
+    [PrimaryKey, AutoIncrement]
     public int Id { get; set; }
 
     /// <summary>
