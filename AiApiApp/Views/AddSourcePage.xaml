@@ -37,6 +37,22 @@
                        FontSize="13" />
             </Frame>
 
+            <!-- Request Type Selection -->
+            <VerticalStackLayout Spacing="10">
+                <Label Text="REQUEST TYPE" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Picker Title="Select request type"
+                        BackgroundColor="{StaticResource SurfaceElevated}"
+                        TextColor="{StaticResource Gray950}"
+                        TitleColor="{StaticResource Gray500}"
+                        x:Name="RequestTypePicker">
+                    <Picker.Items>
+                        <x:String>AI Assisted Extraction</x:String>
+                        <x:String>Change Detection</x:String>
+                    </Picker.Items>
+                </Picker>
+            </VerticalStackLayout>
+
             <!-- URL Input — bound to WebsiteUrl -->
             <VerticalStackLayout Spacing="10">
                 <Label Text="WEBSITE URL" FontSize="12" FontAttributes="Bold"
@@ -55,8 +71,8 @@
                 </Frame>
             </VerticalStackLayout>
 
-            <!-- Goal Input — bound to Description -->
-            <VerticalStackLayout Spacing="10">
+            <!-- Goal Input — bound to Description (AI Extraction only) -->
+            <VerticalStackLayout Spacing="10" IsVisible="{Binding Source={x:Reference RequestTypePicker}, Path=SelectedIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=0}">
                 <Label Text="YOUR GOAL" FontSize="12" FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
                 <Frame Padding="15,5" HeightRequest="120"
@@ -70,6 +86,26 @@
                             AutoSize="Disabled" />
                 </Frame>
                 <Label Text="Tip: Be specific about what info you want to extract."
+                       FontSize="11"
+                       TextColor="{StaticResource Gray500}" />
+            </VerticalStackLayout>
+
+            <!-- CSS Selector Input — Change Detection only (optional) -->
+            <VerticalStackLayout Spacing="10" IsVisible="{Binding Source={x:Reference RequestTypePicker}, Path=SelectedIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=1}">
+                <Label Text="CSS SELECTOR (OPTIONAL)" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Frame Padding="15,0" HeightRequest="50"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="10">
+                    <Entry Placeholder=".main-content (leave empty to monitor entire page)"
+                           PlaceholderColor="{StaticResource Gray400}"
+                           TextColor="{StaticResource Gray950}"
+                           Text="{Binding CssSelector}"
+                           ReturnType="Next"
+                           VerticalOptions="Center" />
+                </Frame>
+                <Label Text="Tip: Enter a CSS selector to monitor specific page sections (future feature)."
                        FontSize="11"
                        TextColor="{StaticResource Gray500}" />
             </VerticalStackLayout>
@@ -177,7 +213,13 @@
                    FontSize="12"
                    TextColor="{StaticResource Gray500}"
                    HorizontalTextAlignment="Center"
-                   IsVisible="{Binding IsNotTested}" />
+                   IsVisible="{Binding Source={x:Reference RequestTypePicker}, Path=SelectedIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=0}" />
+
+            <Label Text="Change Detection: Monitor the website for changes without AI. The page will be scanned and compared on each scheduled run."
+                   FontSize="12"
+                   TextColor="{StaticResource Gray500}"
+                   HorizontalTextAlignment="Center"
+                   IsVisible="{Binding Source={x:Reference RequestTypePicker}, Path=SelectedIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=1}" />
 
         </VerticalStackLayout>
     </ScrollView>

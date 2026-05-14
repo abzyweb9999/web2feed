@@ -74,12 +74,17 @@
 
                             <!-- Source & Time -->
                             <HorizontalStackLayout Grid.Row="0" Padding="15,10,15,0" Spacing="10">
-                                <BoxView Color="{StaticResource Primary}"
+                                <BoxView Color="{Binding ResultType, Converter={StaticResource ResultTypeToColor}}"
                                          WidthRequest="4" HeightRequest="15" CornerRadius="2" />
+                                <Label Text="{Binding ResultType, Converter={StaticResource ResultTypeToBadge}}"
+                                       FontSize="10"
+                                       FontAttributes="Bold"
+                                       TextColor="{Binding ResultType, Converter={StaticResource ResultTypeToColor}}"
+                                       VerticalOptions="Center" />
                                 <Label Text="{Binding RequestId, StringFormat='Source #{0}'}"
                                        FontSize="12"
                                        FontAttributes="Bold"
-                                       TextColor="{StaticResource PrimaryDark}" />
+                                       TextColor="{StaticResource Gray950}" />
                                 <Label Text="•" TextColor="{StaticResource Gray400}" />
                                 <Label Text="{Binding ExtractedAt, StringFormat='{0:g}'}"
                                        FontSize="12"

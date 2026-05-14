@@ -56,4 +56,14 @@ public class ExtractionRequest
     /// Notes or additional context about this request
     /// </summary>
     public string? Notes { get; set; }
+
+    /// <summary>
+    /// Type of extraction request: AI-assisted or change detection
+    /// </summary>
+    public RequestType Type { get; set; } = RequestType.AIAssistedExtraction;
+
+    /// <summary>
+    /// Optional CSS selector for scoping (currently unused, reserved for future scope-filtering in change detection)
+    /// </summary>
+    public string? CssSelector { get; set; }
 }

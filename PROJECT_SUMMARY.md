@@ -1,92 +1,96 @@
-# AI Content Extractor — Project Summary
+﻿# AI Content Extractor — Project Summary
 
 ## 🎯 Project Overview
 
-**AI Content Extractor** (Web2Feed) is a cross-platform mobile application built with .NET MAUI that transforms any website into an intelligent API using Google Gemini AI. Users define what they want from a website in natural language, and the app automatically extracts, monitors, and delivers relevant content to a personalized news feed. When websites change, the app self-heals by asking Gemini to fix the extraction logic.
+**AI Content Extractor** (Web2Feed) is a cross-platform mobile application built with .NET MAUI that transforms a website into an intelligent API using Google Gemini AI. Users define what they want from a website in natural language, and the app extracts, monitors, and delivers relevant content to a personalized news feed.
 
 ## 📁 What Has Been Built
 
 ### Documentation (8 files)
-✅ **README.md** — Project overview, tech stack, roadmap  
-✅ **FEATURES.md** — Feature specifications with implementation status  
-✅ **ARCHITECTURE.md** — Technical architecture, data models, data flows, DI  
-✅ **SETUP_GUIDE.md** — Developer guide, remaining work, design decisions  
-✅ **PROJECT_SUMMARY.md** — This file  
-✅ **SCREEN_WALKTHROUGH.md** — UI/UX mockups and navigation flows  
-✅ **DELIVERABLES.md** — Deliverables checklist  
-✅ **PROMPT_CONTEXT.md** — AI-assistant project context  
+✅ **README.md** — Project overview, tech stack, roadmap
+✅ **FEATURES.md** — Feature specifications and implementation status
+✅ **ARCHITECTURE.md** — Technical architecture and DI wiring
+✅ **SETUP_GUIDE.md** — Developer guide and remaining work
+✅ **PROJECT_SUMMARY.md** — Executive overview and status
+✅ **SCREEN_WALKTHROUGH.md** — UI/UX screen flow and navigation
+✅ **DELIVERABLES.md** — Deliverables checklist
+✅ **PROMPT_CONTEXT.md** — AI assistant project context
 
-### User Interface (6 XAML screens + code-behind)
-✅ **HomePage.xaml** — Dashboard with statistics and quick actions  
-✅ **FeedPage.xaml** — Card-based results feed  
-✅ **RequestsListPage.xaml** — Manage all extraction requests  
-✅ **AddSourcePage.xaml** — Create new extraction requests  
-✅ **RequestDetailsPage.xaml** — View/edit request details and history  
-✅ **ResultDetailsPage.xaml** — View individual result details  
+### User Interface (7 XAML screens + code-behind)
+✅ **HomePage.xaml** — Dashboard with quick actions
+✅ **FeedPage.xaml** — Card-based results feed
+✅ **RequestsListPage.xaml** — Manage extraction requests
+✅ **AddSourcePage.xaml** — Create new extraction requests
+✅ **RequestDetailsPage.xaml** — View/edit request details and history
+✅ **ResultDetailsPage.xaml** — View individual result details
+✅ **SettingsPage.xaml** — Gemini API key and app settings
 
-### MVVM ViewModels (6 C# files)
-✅ **BaseViewModel.cs** — INotifyPropertyChanged, IsBusy, ErrorMessage  
-✅ **FeedViewModel.cs** — Feed loading, favorite, mark-read  
-✅ **RequestsViewModel.cs** — Request list, delete, toggle active  
-✅ **AddRequestViewModel.cs** — Form validation, save, clear  
-✅ **RequestDetailsViewModel.cs** — Request edit, delete, execution history  
-✅ **ResultDetailsViewModel.cs** — Result details, related results, open URLs  
+### MVVM ViewModels (7 C# files)
+✅ **BaseViewModel.cs** — INotifyPropertyChanged base
+✅ **FeedViewModel.cs** — Feed loading and actions
+✅ **RequestsViewModel.cs** — Request list and toggles
+✅ **AddRequestViewModel.cs** — Form validation and save flow
+✅ **RequestDetailsViewModel.cs** — Request detail and manual execution
+✅ **ResultDetailsViewModel.cs** — Result detail and related results
+✅ **SettingsViewModel.cs** — Secure key storage settings
 
 ### Data Models (5 C# classes)
-✅ **ExtractionRequest.cs** — User request configuration  
-✅ **ExtractionWorkflow.cs** — AI-generated extraction rules (versioned)  
-✅ **ExtractionResult.cs** — Extracted content with metadata  
-✅ **ExecutionLog.cs** — Execution history and monitoring  
-✅ **RecipeResult.cs** — Legacy test model  
+✅ **ExtractionRequest.cs** — User request configuration
+✅ **ExtractionWorkflow.cs** — AI-generation workflow rules
+✅ **ExtractionResult.cs** — Extracted content with metadata
+✅ **ExecutionLog.cs** — Execution history and monitoring
+✅ **RecipeResult.cs** — Legacy Gemini test model
 
 ### Data Layer (3 C# files)
-✅ **AppDatabase.cs** — SQLiteAsyncConnection, table init  
-✅ **IRepositories.cs** — Generic + domain-specific interfaces  
-✅ **Repositories.cs** — BaseRepository<T> + 4 concrete repos  
+✅ **AppDatabase.cs** — SQLiteAsyncConnection and table init
+✅ **IRepositories.cs** — Repository interfaces
+✅ **Repositories.cs** — BaseRepository + concrete repos
 
-### Services (5 C# files)
-✅ **DatabaseService.cs** — Repository facade  
-✅ **GeminiService.cs** — Gemini REST API client  
-✅ **GeminiIntegrationService.cs** — AI workflow generation + recovery  
-✅ **ExtractionService.cs** — Full extraction pipeline  
-🔨 **WebScrapingService.cs** — HTML fetch ✅ / Rule apply 📋 stub  
+### Services (6 C# files)
+✅ **DatabaseService.cs** — Repository facade
+✅ **GeminiService.cs** — Gemini REST API client
+✅ **GeminiIntegrationService.cs** — Workflow generation and recovery
+✅ **ExtractionService.cs** — Full extraction pipeline orchestrator
+✅ **WebScrapingService.cs** — HTML fetch and rule engine
+✅ **SchedulingService.cs** — Background extraction scheduler
 
 ### Infrastructure
-✅ **ValueConverters.cs** — 3 XAML value converters  
-✅ **AppShell.xaml(.cs)** — Flyout navigation with route registration  
-✅ **MauiProgram.cs** — DI configuration  
+✅ **ValueConverters.cs** — 5 XAML value converters
+✅ **App.xaml(.cs)** — Database init and scheduler startup
+✅ **AppShell.xaml(.cs)** — Flyout navigation and routes
+✅ **MauiProgram.cs** — Dependency injection configuration
 
 ## 🏗️ Architecture Overview
 
 ### Three-Layer Architecture
 ```
 ┌─────────────────────────────────────────┐
-│  Presentation Layer (XAML + ViewModels)  │ ← 6 Views, 6 ViewModels, 3 Converters
+│ Presentation Layer (XAML + ViewModels)  │
 ├─────────────────────────────────────────┤
-│     Domain Layer (Services)             │ ← 5 Services (Extraction, Gemini, DB, Web)
+│ Domain Layer (Services)                │
 ├─────────────────────────────────────────┤
-│      Data Layer (SQLite)                │ ← AppDatabase, 4 Repositories
+│ Data Layer (SQLite + Migrations)       │
 └─────────────────────────────────────────┘
        External: Gemini REST API
 ```
 
 ### Core Workflow
 ```
-1. User Input (Website URL + Description)
+1. User Input (URL + Type + Goal/Selector)
    ↓
-2. Save to SQLite (ExtractionRequest)
+2. Save to SQLite
    ↓
-3. Fetch HTML (WebScrapingService)
+3. Branch: AI Extraction OR Change Detection
    ↓
-4. Gemini generates extraction rules (GeminiIntegrationService)
+4. AI workflow (Gemini) OR Baseline establish
    ↓
-5. Apply rules to HTML (WebScrapingService — stub)
+5. Apply rules and persist results
    ↓
-6. Results saved and displayed in feed
+6. Feed display (AI, CHANGE, or BASE badges)
    ↓
-7. Scheduled re-execution monitors for updates (planned)
+7. Scheduler runs due requests
    ↓
-8. Errors trigger AI-based self-healing recovery
+8. Auto-migrations keep database up-to-date
 ```
 
 ## 🛠️ Technology Stack (Actual)
@@ -97,34 +101,37 @@
 | **Language** | C# + XAML | ✅ |
 | **UI Pattern** | MVVM (manual INotifyPropertyChanged) | ✅ |
 | **Database** | SQLite (sqlite-net-pcl 1.9.172) | ✅ |
+| **Migration** | Custom `AddColumnIfMissing` system | ✅ |
 | **AI API** | Google Gemini 2.5 Flash (REST) | ✅ |
 | **HTTP** | HttpClient + IHttpClientFactory | ✅ |
 | **JSON** | System.Text.Json | ✅ |
-| **HTML Parsing** | HtmlAgilityPack (1.12.4) | ✅ Installed |
-| **Scheduling** | SchedulingService | ❌ Not created |
+| **HTML Parsing** | HtmlAgilityPack (1.12.4) + Fizzler | ✅ |
+| **Scheduling** | SchedulingService timer | ✅ |
+| **Secure Storage** | MAUI SecureStorage | ✅ |
 
 ## 🔄 Key Features — Status
 
 ### Implemented ✅
-1. **Request Management** — Create, edit, delete extraction requests with validation
-2. **AI Extraction Rules** — Gemini generates CSS-selector rules from HTML + user intent
-3. **Self-Healing Recovery** — Gemini fixes broken rules using error context
-4. **Results Feed** — Card-based scrollable feed with duplicate filtering
-5. **Result Details** — Full details with related results, confidence, metadata
-6. **Execution History** — Track all extraction attempts with status/errors/timing
-7. **Local Database** — SQLite with 4 tables, repository pattern, DatabaseService facade
-8. **MVVM Data Binding** — All views bound to ViewModels with INotifyPropertyChanged
-9. **Shell Navigation** — Flyout menu with programmatic route registration
+1. **Request Management** — Create, edit, delete extraction requests
+2. **AI Extraction Rules** — Gemini generates workflows for data extraction
+3. **Dedicated Change Detection** — Hardcoded pipeline for monitoring updates
+4. **Baseline Snapshotting** — Automatic feed entry for initial website state
+5. **Self-Healing Recovery** — Gemini repairs broken AI workflows
+6. **Results Feed** — Card-based feed with AI/CHANGE/BASE badges
+7. **Result Details** — Detail view with metadata and actions
+8. **Execution History** — Track extraction runs and errors
+9. **Auto-Migration System** — Database schema updates without data loss
+10. **MVVM Data Binding** — ViewModels wired with INotifyPropertyChanged
+11. **Shell Navigation** — Flyout menu with Feed, Dashboard, Requests, Settings
+12. **Secure Settings** — API key stored securely via SecureStorage
+13. **Scheduling** — Background scheduler for due requests
+14. **Rule Engine** — HtmlAgilityPack-based extraction pipeline
 
 ### In Progress 🔨
-10. **Content Extraction** — Pipeline skeleton complete, HtmlAgilityPack installed, rule application logic pending
-11. **DI Wiring** — 3 services exist but aren't registered in MauiProgram.cs
-
-### Planned 📋
-12. **Background Scheduling** — SchedulingService (WorkManager / native APIs)
-13. **Notifications** — Alert on new results / failures
-14. **Search/Filter** — In feed and request list
-15. **Export** — CSV, JSON, PDF output
+15. **Dashboard analytics** — HomePage stats require live wiring
+16. **Notifications** — Not implemented yet
+17. **Search / Filter** — Not implemented yet
+18. **Export results** — Not implemented yet
 
 ## 📊 Implementation Coverage
 
@@ -136,48 +143,37 @@ ViewModels                 ✅ Done      100%
 Data Models                ✅ Done      100%
 Database Layer             ✅ Done      100%
 Navigation                 ✅ Done      100%
-DI Configuration           🔨 Partial    70%  (3 services missing)
+DI Configuration           ✅ Done      100%
 Gemini Integration         ✅ Done      100%
-Extraction Pipeline        🔨 Partial    50%  (orchestrator done, apply stub)
-Background Scheduling      📋 Planned     0%
-──────────────────────────────────────────────
-Overall                                 ~75%
+Extraction Pipeline        ✅ Done      100%
+Background Scheduling      ✅ Done      100%
 ```
 
 ## 🚀 Remaining Work (Priority Order)
 
-### 🔴 Critical
-1. **Register missing services in DI** — GeminiService, GeminiIntegrationService, ExtractionService
-2. **Implement `WebScrapingService.ApplyRulesAsync()`** — HtmlAgilityPack is installed, needs CSS/XPath parsing logic
-
-### 🟠 High Priority
-3. Wire "Run Extraction Now" button to ExtractionService
-4. Wire AddSourcePage → trigger first extraction after saving
-5. Populate HomePage with real database statistics
+### 🔴 High Priority
+1. Populate HomePage with real database statistics
+2. Add search and filter for feed and request list
+3. Add result and failure notifications
+4. Add result export (CSV/JSON)
 
 ### 🟡 Medium Priority
-6. Create SchedulingService for background extractions
-7. Move API key from hardcoded string to secure storage
-8. Remove legacy files (MainPage.xaml, RecipeResult.cs)
+5. Improve retry policies and error handling
+6. Remove legacy MainPage.xaml and RecipeResult.cs
 
 ### 🟢 Lower Priority
-9. Add search/filter to FeedPage
-10. Add Polly retry policies
-11. Add push notifications
-12. Export results (CSV, JSON)
+7. Add analytics dashboard
+8. Add cloud sync and workflow sharing
 
 ## 📝 Notes
-
-- All UI screens are wired to ViewModels with full data binding
-- Database is initialized on app startup via App.xaml.cs
-- Gemini API key is hardcoded (needs to move to secure config)
-- WebScrapingService can fetch HTML but cannot yet apply extraction rules
-- ExtractionService, GeminiService, and GeminiIntegrationService exist as code but aren't in the DI container
-- Models use sqlite-net-pcl attributes (auto-increment PK), not EF Core
-- No unit tests exist yet
+- All UI screens are wired to ViewModels and DI
+- Database initialization runs on app startup
+- Gemini API key is stored in SecureStorage and managed via Settings
+- Scheduler is active and checks due requests automatically
+- `MainPage.xaml` remains as a legacy template file
 
 ---
 
-**Status**: 🔨 Implementation ~75% Complete  
-**Next**: Register DI services, implement rule application, wire extraction to UI  
-**Date**: May 7, 2026  
+**Status**: ✅ Core platform implemented — polish work remains
+**Next**: Wire HomePage analytics, add notifications, enable export
+**Date**: May 13, 2026

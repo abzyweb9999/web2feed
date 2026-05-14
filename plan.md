@@ -1,4 +1,4 @@
-# Implementation Plan — Tool-Based Extraction Pipeline
+﻿# Implementation Plan — Tool-Based Extraction Pipeline
 
 > **Last updated**: May 8, 2026
 > **Status**: COMPLETED
@@ -71,29 +71,18 @@
 
 ### 6.1 Pipeline Reliability & Prompt Engineering
 *Focus: Enhancing the precision of AI-generated pipelines and developer observability.*
-- [x] **Structured Output Enhancement**: Update the Gemini prompt and JSON schema to include:
-    - `Note`: A natural language explanation or direct response to the user's request.
-    - `CanProcess`: A boolean confirming if the AI successfully translated the request into a valid pipeline.
-    - *Handling*: If the request is outside app capabilities or requires clarification, `CanProcess` should be false, and `Note` should contain the reasoning/question.
-- [x] **Metadata Filtering Heuristics**: Update prompts to instruct Gemini to use `css_selector` prior to `change_detector` whenever possible. This ensures dynamic metadata (e.g., "Page last updated at...") doesn't trigger false positive change alerts.
-- [x] **Few-Shot Pattern Library**: Integrate examples in the system prompt for common patterns like "Detector -> Extractor" or "List Item Selection".
-- [x] **Internal Debugging Utility**: Add a toggleable, scrollable "Debug Results" area in the `AddSourcePage` (AddRequest View).
-    - *Functionality*: Displays the raw JSON pipeline and step-by-step execution results for "Test Runs" to aid prompt tuning.
-- [x] **Server-Side Validation**: Implement a validation step in `GeminiIntegrationService` to reject pipelines that attempt extraction without a grounding `css_selector`.
+- [x] **Structured Output Enhancement**: Update the Gemini prompt and JSON schema to include `Note` and `CanProcess`.
+- [x] **Metadata Filtering Heuristics**: Prefer `css_selector` before `change_detector` when possible.
+- [x] **Few-Shot Pattern Library**: Add examples for common extraction patterns.
+- [x] **Internal Debugging Utility**: Add debug output for test runs in `AddSourcePage`.
+- [x] **Server-Side Validation**: Reject pipelines without a grounding `css_selector`.
 
 ### 6.2 Intelligent Change Detection & State Seeding
 *Focus: Eliminating false positives during initial setup and improving state persistence.*
-- [ ] **"Test Run" State Seeding**: Modify the "Test Run" logic in `ExtractionService` to capture the initial content hash.
-    - *Action*: If the user "Commits" the request after a successful test, save this initial hash as the baseline.
-- [ ] **First-Run Behavior Refinement**: Implement a "Silent Initialization" flag for the `change_detector`.
-    - *Logic*: If no previous hash exists (and wasn't seeded during test), the first run should store the hash but return `IsChanged: false` to prevent immediate false-positive notifications.
-- [ ] **Robust Hash Management**: Ensure `ExtractionWorkflow` state persists the `LastKnownHash` correctly between background execution cycles.
+- [x] **Test Run State Seeding**: Capture the initial baseline hash during test runs.
+- [x] **Silent Initialization**: First-run change detector initializes with a BASELINE snapshot.
+- [x] **Hash Management**: Persist `LastKnownHash` (ContentHash) in ExecutionLogs between workflow executions.
+- [x] **Dedicated Path**: Move change detection out of AI pipeline into a hardcoded dedicated path.
 
-### 6.3 Extensive Testing
-- [ ] Test with at least 5 different site layouts (Blogs, E-commerce, News, Static).
-- [ ] Test "Detector-only" vs "Detector + Extractor" scenarios.
-- [ ] Verify error recovery handles CSS selector "drift" (when a site updates its classes).
-
-### 6.4 UI/UX Polish
-- [ ] Add a "Raw AI Output" toggle in the Test results to see the generated JSON.
-- [ ] Show the computed hash in the execution logs.
+### 6.5 Database Integrity
+- [x] **Schema Migrations**: Implement `MigrateSchemaAsync` to handle adding new columns to existing tables automatically.

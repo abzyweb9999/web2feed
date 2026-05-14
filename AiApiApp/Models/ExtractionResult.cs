@@ -91,4 +91,10 @@ public class ExtractionResult
     /// Notes added by the user about this result
     /// </summary>
     public string? UserNotes { get; set; }
+
+    /// <summary>
+    /// Type of result (e.g., "AI_EXTRACTED", "CHANGE_DETECTED")
+    /// Distinguishes results from different request types
+    /// </summary>
+    public string? ResultType { get; set; }
 }

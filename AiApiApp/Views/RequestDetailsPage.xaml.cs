@@ -13,11 +13,25 @@ public partial class RequestDetailsPage : ContentPage
         _vm = vm;
         BindingContext = vm;
 
+        // Handle request type picker changes
+        RequestTypePicker.SelectedIndexChanged += (s, e) =>
+        {
+            if (RequestTypePicker.SelectedIndex >= 0 && _vm.Request != null)
+            {
+                _vm.Request.Type = (Models.RequestType)RequestTypePicker.SelectedIndex;
+            }
+        };
+
         // Navigate back when the VM signals a successful delete
         vm.PropertyChanged += async (_, e) =>
         {
             if (e.PropertyName == nameof(RequestDetailsViewModel.DeleteSucceeded) && vm.DeleteSucceeded)
                 await Shell.Current.GoToAsync("..");
+            
+            if (e.PropertyName == nameof(RequestDetailsViewModel.Request) && vm.Request != null)
+            {
+                RequestTypePicker.SelectedIndex = (int)vm.Request.Type;
+            }
         };
     }
 

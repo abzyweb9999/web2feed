@@ -9,10 +9,14 @@
 - **ViewModel**: AddRequestViewModel.cs
 - **User Input**:
   - Website URL (validated: must be http/https)
-  - Natural language description of what to extract
-  - Schedule preferences (hourly, daily, weekly, custom)
+  - **Request Type**: Choose between "AI Assisted Extraction" or "Change Detection"
+  - Natural language description (for AI Extraction only)
+  - Optional CSS Selector (for Change Detection scoping)
+  - Schedule preferences (hourly, daily, weekly)
   - Optional notes
 - **Output**:
+  - Performs a "Test Run" to validate the URL and rules.
+  - **Establish Baseline**: For Change Detection, saves an initial snapshot to the Feed.
   - Saves ExtractionRequest to SQLite database
   - Sets `SaveSucceeded` flag → View navigates back
 - **Validation**: URL scheme check, non-empty fields, CanExecute binding
@@ -35,53 +39,44 @@
 - **Screen**: RequestDetailsPage.xaml
 - **ViewModel**: RequestDetailsViewModel.cs
 - **Shows**:
-  - Full request configuration (URL, description, schedule)
+  - Full request configuration (URL, Type, Goal/Selector, schedule)
   - Status with color indicator
   - Results count and success count
   - Execution history (ExecutionLog list)
-  - Relative last-run time ("2h ago", "Never run")
+  - Relative last-run time
 - **Actions**:
   - Save changes
   - Delete request
   - Toggle active/paused
+  - Run extraction manually
 
 ### 2. Gemini Integration ✅ Implemented
 
 #### AI-Powered Extraction Rule Generation
-- **Service**: GeminiIntegrationService.cs (domain) + GeminiService.cs (transport)
-- **Input**: Website HTML (truncated to 20K chars) + User description
-- **Output**: ExtractionWorkflow with JSON extraction rules containing:
-  ```json
-  {
-    "extraction_rules": [
-      {
-        "type": "css_selector",
-        "container": "<CSS selector for the repeating item>",
-        "fields": {
-          "title": "<CSS selector>",
-          "description": "<CSS selector>",
-          "link": "<CSS selector or attribute>",
-          "date": "<CSS selector>",
-          "image": "<CSS selector>"
-        }
-      }
-    ],
-    "confidence": <integer 0-100>,
-    "notes": "<any caveats>"
-  }
-  ```
+- **Service**: GeminiIntegrationService.cs + GeminiService.cs
+- **Input**: Website HTML + user description
+- **Output**: ExtractionWorkflow with structured extraction rules
 - **Model**: Gemini 2.5 Flash via REST API
-- **Response Handling**: Strips markdown fences, parses confidence, stores raw AI response
+- **Response Handling**: Strips markdown fences, parses JSON, stores raw AI response
+- **Optimization**: AI pipelines are focused exclusively on data extraction (`css_selector`); change detection is handled via a dedicated request type.
 
 #### Error Recovery (Self-Healing) ✅ Implemented
 - **Service**: GeminiIntegrationService.RecoverWorkflowAsync()
 - When extraction fails:
-  - Send original request + broken rules + error details + fresh HTML to Gemini
+  - Send original request, broken workflow, error details, and fresh HTML to Gemini
   - Gemini returns corrected extraction rules
-  - Old workflow deactivated, new version saved
-  - Workflow version incremented
+  - Old workflow is deactivated, new version saved
+  - Workflow version increments
 
-### 3. Content Extraction Engine 🔨 Partial
+### 3. Content Extraction Engine ✅ Implemented
+
+#### Dedicated Change Detection (Non-AI) ✅ Implemented
+- **Mode**: Dedicated "Change Detection" request type.
+- **Workflow**: 
+  - Uses a hardcoded `change_detector` pipeline.
+  - Cleans HTML to remove noise (scripts, styles, etc.).
+  - Compares current hash with the last successful baseline.
+  - Creates a "Website Content Changed" entry in the Feed upon change detection.
 
 #### HTML Fetching ✅ Implemented
 - **Service**: WebScrapingService.FetchHtmlAsync()
@@ -89,18 +84,18 @@
 - 30-second timeout
 - Throws on non-success HTTP status codes
 
-#### Rule Application 📋 Stub
+#### Rule Application ✅ Implemented
 - **Service**: WebScrapingService.ApplyRulesAsync()
-- Currently returns empty list
-- HtmlAgilityPack installed (1.12.4), parsing logic pending
-- Planned: Parse ExtractionWorkflow.ExtractionRules JSON and apply to HTML
+- Uses HtmlAgilityPack and Fizzler for CSS selector execution
+- Supports tool-based pipelines including `css_selector` and `change_detector`
+- Produces structured extraction results and content hashes
 
-#### Supported Extraction Methods (Planned)
-- **CSS Selectors**: Target HTML elements by class, ID, attributes
-- **XPath**: Complex element selection
-- **Text Patterns**: Regex-based extraction
-- **Attribute Extraction**: Extract href, src, data attributes
-- **Text Cleanup**: Remove whitespace, normalize formatting
+#### Supported Extraction Methods
+- **CSS Selectors**
+- **Change detection / content hashing**
+- **Field extraction**
+- **Attribute extraction**
+- **Text cleanup**
 
 ### 4. Results Feed ✅ Implemented
 
@@ -110,12 +105,8 @@
 - **Shows**:
   - Chronologically sorted results (newest first)
   - Filters out duplicates (`!IsDuplicate`)
-  - Card-based layout
-  - For each result:
-    - Source website info
-    - Extracted content (title, description)
-    - Timestamp of extraction
-    - Action buttons
+  - AI, CHANGE, or BASE badges via ResultTypeToBadgeConverter
+  - Source info, extracted content, timestamp
 
 #### Feed Actions ✅ Implemented
 - Toggle favorite
@@ -126,92 +117,79 @@
 - **Screen**: ResultDetailsPage.xaml
 - **ViewModel**: ResultDetailsViewModel.cs
 - **Shows**:
-  - Full result content (title, description, additional fields)
-  - Source info (extracted from parent request URL)
-  - Status (NEW/READ/UNREAD) with color indicators
-  - Confidence score with color coding (green/orange/red)
-  - Related results (same request, up to 5, newest first)
-  - Dynamic additional fields (content, link, tags, notes)
+  - Full result content and metadata
+  - Source info and extracted link
+  - Status indicators and confidence score
+  - Related results
 - **Actions**:
   - Toggle favorite
-  - Open source URL in browser
-  - Open original link in browser
-  - Navigate to related results
+  - Open source URL
+  - Open original link
 
-### 5. Scheduling & Automation 📋 Not Implemented
+### 5. Scheduling & Automation ✅ Implemented
 
-#### Schedule Types (Model Support Only)
-- **Schedule field**: Stored as string on ExtractionRequest ("hourly", "daily", "weekly", or cron)
-- **No runtime scheduler**: SchedulingService does not exist yet
+#### Schedule Types
+- **Schedule field**: Stored as string on ExtractionRequest (`hourly`, `daily`, `weekly`)
+- **Scheduler**: `SchedulingService` checks due requests every 15 minutes
+- **Behavior**: Active requests are auto-run when due
 
-#### Planned
-- Background job running via WorkManager (Android)
-- Support schedules: hourly, daily, weekly, custom cron
-- Trigger ExtractionService at scheduled times
-- Respect battery/network constraints
+### 6. Secure Settings ✅ Implemented
 
-### 6. Data Persistence ✅ Implemented
+- **Screen**: SettingsPage.xaml
+- **ViewModel**: SettingsViewModel.cs
+- **Functionality**:
+  - Store Gemini API key in MAUI SecureStorage
+  - Clear and save the API key
+  - Protect sensitive credentials from source control
 
-#### Local Storage (SQLite via sqlite-net-pcl)
-- **ExtractionRequest**: Configuration for each user request
-- **ExtractionResult**: Results from each execution
-- **ExtractionWorkflow**: Gemini-generated extraction rules (versioned)
-- **ExecutionLog**: History of extraction attempts with full metrics
+### 7. Data Persistence ✅ Implemented
 
-#### Database Architecture
-- `AppDatabase.cs`: SQLiteAsyncConnection, table creation
-- `BaseRepository<T>`: Generic CRUD operations
-- 4 concrete repositories with domain-specific queries
-- `DatabaseService`: Facade aggregating all repositories
-- Database initialized on app startup via `App.xaml.cs`
+- **ExtractionRequest**: User request configuration
+- **ExtractionResult**: Extracted content results (AI_EXTRACTED, CHANGE_DETECTED, BASELINE)
+- **ExtractionWorkflow**: Gemini-generated extraction rules
+- **ExecutionLog**: Extraction history and metrics
+- **Auto-Migration**: Database schema self-upgrades on startup
 
-### 7. Notifications 📋 Not Implemented
+### 8. Notifications 📋 Not Implemented
 
 #### Planned
-- **New Results**: When extraction finds new content
-- **Extraction Failed**: When automated extraction fails
-- **Extraction Updated**: When Gemini updates extraction rules
+- New result notifications
+- Failure alerts
+- Workflow update notifications
 
-### 8. History & Analytics 🔨 Partial
+### 9. History & Analytics 🔨 Partial
 
 #### Execution History ✅ Implemented
-- View all past executions for a request (RequestDetailsPage)
-- See status, timestamps, result counts per execution
-- Status color coding (SUCCESS=green, FAILED=red, PARTIAL=orange)
+- View execution history for each request
+- See status, timestamps, result counts, and errors
 
-#### Statistics 📋 Not Implemented
-- HomePage has placeholder stats UI but no real data binding yet
+#### Dashboard Analytics 📋 Partial
+- HomePage shows static placeholder statistics
+- Real dashboard metrics remain to be wired
 
-## UI Screens Overview (All Implemented)
+## UI Screens Overview
 
 | # | Screen | File | ViewModel | Status |
 |---|--------|------|-----------|--------|
-| 1 | Dashboard | HomePage.xaml | (none — static) | ✅ |
-| 2 | Add Request | AddSourcePage.xaml | AddRequestViewModel | ✅ |
-| 3 | Requests List | RequestsListPage.xaml | RequestsViewModel | ✅ |
-| 4 | Results Feed | FeedPage.xaml | FeedViewModel | ✅ |
+| 1 | Dashboard | HomePage.xaml | (static) | ✅ |
+| 2 | Feed | FeedPage.xaml | FeedViewModel | ✅ |
+| 3 | Requests | RequestsListPage.xaml | RequestsViewModel | ✅ |
+| 4 | Add Request | AddSourcePage.xaml | AddRequestViewModel | ✅ |
 | 5 | Request Details | RequestDetailsPage.xaml | RequestDetailsViewModel | ✅ |
 | 6 | Result Details | ResultDetailsPage.xaml | ResultDetailsViewModel | ✅ |
+| 7 | Settings | SettingsPage.xaml | SettingsViewModel | ✅ |
 
-## Future Features (Phase 2+)
+## Future Features (Phase 3+)
 
-### Phase 2 (Next)
-- [ ] Implement rule application engine (HtmlAgilityPack ✅ installed)
-- [ ] SchedulingService for background extraction
-- [ ] Register ExtractionService + GeminiServices in DI
-- [ ] Wire "Run Extraction Now" button to ExtractionService
-- [ ] Real statistics on HomePage
-
-### Phase 3
-- [ ] Advanced filtering and search in feed
-- [ ] Saved searches
-- [ ] Export results (CSV, JSON, PDF)
-- [ ] Retry policies with Polly
-- [ ] Push notifications
+### Phase 3 (Next)
+- [ ] Add search/filter to feed and requests
+- [ ] Add notifications and alerts
+- [ ] Export results (CSV/JSON)
+- [ ] Populate HomePage dashboard with database metrics
+- [ ] Polish extraction error recovery UX
 
 ### Phase 4
+- [ ] Advanced scheduling (custom cron support)
 - [ ] Analytics dashboard
-- [ ] Workflow templates/sharing
 - [ ] Cloud backup and sync
-- [ ] Multiple user accounts
-- [ ] Move API key to secure storage
+- [ ] Workflow templates and sharing

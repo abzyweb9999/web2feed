@@ -71,7 +71,7 @@ public class ResultDetailsViewModel : BaseViewModel
 
     public string SourceUrl => _result?.Link ?? _sourceRequest?.WebsiteUrl ?? string.Empty;
 
-    public bool HasOriginalLink => !string.IsNullOrWhiteSpace(_result?.Link);
+    public bool HasOriginalLink => !string.IsNullOrWhiteSpace(_result?.Link) || !string.IsNullOrWhiteSpace(_sourceRequest?.WebsiteUrl);
     public bool HasSourceLink => !string.IsNullOrWhiteSpace(SourceUrl);
 
     /// <summary>Accent colour for the source indicator bar — cycles based on RequestId.</summary>
@@ -220,7 +220,7 @@ public class ResultDetailsViewModel : BaseViewModel
 
     private async Task OpenOriginalAsync()
     {
-        await OpenUrlAsync(_result?.Link);
+        await OpenUrlAsync(_result?.Link ?? SourceUrl);
     }
 
     private async Task OpenUrlAsync(string? url)

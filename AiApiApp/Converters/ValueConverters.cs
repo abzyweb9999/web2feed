@@ -73,3 +73,48 @@ public class BoolToNewBadgeConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+public class ResultTypeToColorConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value?.ToString() switch
+        {
+            "CHANGE_DETECTED" => Color.FromArgb("#FF9800"), // Orange
+            "AI_EXTRACTED"    => Color.FromArgb("#4CAF50"), // Green
+            "BASELINE"        => Color.FromArgb("#2196F3"), // Blue
+            _                 => Color.FromArgb("#6C63FF"), // Primary Purple
+        };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+public class ResultTypeToBadgeConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value?.ToString() switch
+        {
+            "CHANGE_DETECTED" => "CHANGE",
+            "AI_EXTRACTED"    => "AI",
+            "BASELINE"        => "BASE",
+            _                 => "AUTO",
+        };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+public class IntToBoolConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is int intValue && parameter is string paramString && int.TryParse(paramString, out int targetValue))
+        {
+            return intValue == targetValue;
+        }
+        return false;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}

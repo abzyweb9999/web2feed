@@ -39,10 +39,9 @@ public class ExtractionService(
         CancellationToken cancellationToken = default)
     {
         System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Starting extraction run");
-        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Request object: Id={request?.Id}, Url={request?.WebsiteUrl}");
+        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Request object: Id={request?.Id}, Url={request?.WebsiteUrl}, Type={request.Type}");
 
-        _logger.LogInformation("Starting extraction run for Request {RequestId}", request.Id);
-        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] After logging: request.Id={request.Id}");
+        _logger.LogInformation("Starting extraction run for Request {RequestId}, Type: {Type}", request.Id, request.Type);
 
         var log = new ExecutionLog
         {
@@ -59,22 +58,57 @@ public class ExtractionService(
             var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
             log.ResponseSizeBytes = System.Text.Encoding.UTF8.GetByteCount(html);
 
-            // 2. Ensure we have extraction rules
-            var workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] GetActiveByRequestIdAsync returned: workflow={workflow?.Id ?? 0}, requestId={request.Id}");
-
-            if (workflow is null)
+            // 2. Branch based on request type
+            if (request.Type == RequestType.ChangeDetection)
             {
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] No active workflow found for Request {request.Id}. Generating new one.");
-                _logger.LogInformation("No active workflow found for Request {RequestId}. Generating new one.", request.Id);
-                workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Generated workflow, now saving to database");
-                workflow.Id = await _db.Workflows.AddAsync(workflow);
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Workflow saved with ID: {workflow.Id}");
+                return await RunChangeDetectionAsync(request, html, log, cancellationToken);
             }
             else
             {
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Using existing workflow with ID: {workflow.Id}");
+                return await RunAIAssistedExtractionAsync(request, html, log, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Extraction run failed for Request {RequestId}", request.Id);
+            log.Status = "FAILED";
+            log.ErrorMessage = ex.Message;
+            log.ErrorStackTrace = ex.StackTrace;
+            return log;
+        }
+        finally
+        {
+            log.EndTime = DateTime.UtcNow;
+            await _db.Logs.AddAsync(log);
+            request.LastRun = log.EndTime;
+            await _db.Requests.UpdateAsync(request);
+        }
+    }
+
+    private async Task<ExecutionLog> RunAIAssistedExtractionAsync(
+        ExtractionRequest request,
+        string html,
+        ExecutionLog log,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            // 2. Ensure we have extraction rules
+            var workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] GetActiveByRequestIdAsync returned: workflow={workflow?.Id ?? 0}, requestId={request.Id}");
+
+            if (workflow is null)
+            {
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] No active workflow found for Request {request.Id}. Generating new one.");
+                _logger.LogInformation("No active workflow found for Request {RequestId}. Generating new one.", request.Id);
+                workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Generated workflow, now saving to database");
+                workflow.Id = await _db.Workflows.AddAsync(workflow);
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Workflow saved with ID: {workflow.Id}");
+            }
+            else
+            {
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Using existing workflow with ID: {workflow.Id}");
             }
 
             // 3. Apply rules
@@ -82,7 +116,7 @@ public class ExtractionService(
             log.ContentHash = ruleResult.ContentHash;
             log.FailedTool = ruleResult.FailedTool;
             log.FailedStepIndex = ruleResult.FailedStepIndex;
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Applied rules. Results count: {ruleResult.Results.Count}, ErrorMessage: '{ruleResult.ErrorMessage}', FailedTool: '{ruleResult.FailedTool}'");
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Applied rules. Results count: {ruleResult.Results.Count}, ErrorMessage: '{ruleResult.ErrorMessage}', FailedTool: '{ruleResult.FailedTool}'");
 
             if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
             {
@@ -190,7 +224,7 @@ public class ExtractionService(
 
             // 4. Persist results
             var existingResults = await _db.Results.GetByRequestIdAsync(request.Id);
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Persisting {ruleResult.Results.Count} results to DB for Request {request.Id}...");
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Persisting {ruleResult.Results.Count} results to DB for Request {request.Id}...");
             int newCount = 0;
             foreach (var raw in ruleResult.Results)
             {
@@ -207,11 +241,12 @@ public class ExtractionService(
                     isDuplicate = existingResults.Any(r => r.Title == title);
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Processing result: Title='{title}', Link='{link}', IsDuplicate={isDuplicate}");
+                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Processing result: Title='{title}', Link='{link}', IsDuplicate={isDuplicate}");
 
                 var result = new ExtractionResult
                 {
                     RequestId = request.Id,
+                    ResultType = "AI_EXTRACTED",
                     ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
                     Title = title,
                     Description = raw.GetValueOrDefault("description"),
@@ -232,26 +267,107 @@ public class ExtractionService(
             log.ResultsCount = ruleResult.Results.Count;
             log.NewResultsCount = newCount;
             log.Status = "SUCCESS";
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Successfully persisted {newCount} new results.");
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Successfully persisted {newCount} new results.");
+            return log;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Extraction run failed for Request {RequestId}", request.Id);
+            _logger.LogError(ex, "AI-assisted extraction failed for Request {RequestId}", request.Id);
             log.Status = "FAILED";
             log.ErrorMessage = ex.Message;
             log.ErrorStackTrace = ex.StackTrace;
+            throw;
         }
-        finally
+    }
+
+    private async Task<ExecutionLog> RunChangeDetectionAsync(
+        ExtractionRequest request,
+        string html,
+        ExecutionLog log,
+        CancellationToken cancellationToken = default)
+    {
+        try
         {
-            log.EndTime = DateTime.UtcNow;
-            await _db.Logs.AddAsync(log);
+            // 1. Clean HTML using Gemini's cleanup logic
+            var cleanedHtml = _gemini.CleanHtml(html);
 
-            // Update last run timestamp on the request
-            request.LastRun = log.EndTime;
-            await _db.Requests.UpdateAsync(request);
+            // 2. Construct minimal workflow with change_detector tool
+            var workflow = new ExtractionWorkflow
+            {
+                RequestId = request.Id,
+                ExtractionRules = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    Pipeline = new[]
+                    {
+                        new
+                        {
+                            Tool = "change_detector",
+                            Parameters = new
+                            {
+                                Mode = "hash",
+                                ScopeSelector = request.CssSelector ?? "body"
+                            }
+                        }
+                    },
+                    Confidence = 100,
+                    CanProcess = true
+                }),
+                ConfidenceScore = 100,
+                IsActive = true
+            };
+
+            // 3. Apply rules to detect changes
+            var ruleResult = await _scraper.ApplyRulesAsync(cleanedHtml, workflow, cancellationToken);
+            log.ContentHash = ruleResult.ContentHash;
+
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunChangeDetectionAsync] Change detection completed. HasChanged: {!ruleResult.StoppedByTool}");
+
+            if (ruleResult.StoppedByTool)
+            {
+                _logger.LogInformation("No changes detected for Request {RequestId}.", request.Id);
+                log.Status = "SUCCESS";
+                log.Notes = "No changes detected.";
+                return log;
+            }
+
+            // 4. Determine if this is the first run (baseline) or a change
+            var logs = await _db.Logs.GetByRequestIdAsync(request.Id);
+            bool isFirstSuccess = !logs.Any(l => l.Status == "SUCCESS" && l.Id != log.Id);
+
+            _logger.LogInformation("Changes detected for Request {RequestId}. Creating result entry. IsFirstSuccess: {IsFirstSuccess}", request.Id, isFirstSuccess);
+            
+            var result = new ExtractionResult
+            {
+                RequestId = request.Id,
+                ResultType = isFirstSuccess ? "BASELINE" : "CHANGE_DETECTED",
+                Title = isFirstSuccess ? "Initial Website Snapshot" : "Website Content Changed",
+                Description = isFirstSuccess 
+                    ? $"Baseline established for {request.WebsiteUrl}." 
+                    : $"Changes were detected at {request.WebsiteUrl}.",
+                Content = cleanedHtml,
+                ExtractedAt = DateTime.UtcNow,
+                IsNew = true,
+                ConfidenceScore = 100,
+                ExtractedData = System.Text.Json.JsonSerializer.Serialize(new { status = isFirstSuccess ? "baseline" : "change_detected", hash = ruleResult.ContentHash })
+            };
+            await _db.Results.AddAsync(result);
+
+            log.ResultsCount = 1;
+            log.NewResultsCount = 1;
+            log.Status = "SUCCESS";
+            log.Notes = isFirstSuccess ? "Baseline established." : "Change detected and recorded.";
+
+            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunChangeDetectionAsync] Change detection result persisted.");
+            return log;
         }
-
-        return log;
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Change detection failed for Request {RequestId}", request.Id);
+            log.Status = "FAILED";
+            log.ErrorMessage = ex.Message;
+            log.ErrorStackTrace = ex.StackTrace;
+            throw;
+        }
     }
 
     /// <inheritdoc/>
@@ -259,8 +375,8 @@ public class ExtractionService(
         ExtractionRequest request,
         CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Starting TEST extraction run for {Url}", request.WebsiteUrl);
-        
+        _logger.LogInformation("Starting TEST extraction run for {Url}, Type: {Type}", request.WebsiteUrl, request.Type);
+
         var package = new TestResultPackage { Request = request };
         package.Log = new ExecutionLog { StartTime = DateTime.UtcNow, Status = "TEST" };
 
@@ -270,6 +386,35 @@ public class ExtractionService(
             var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
             package.Log.ResponseSizeBytes = System.Text.Encoding.UTF8.GetByteCount(html);
 
+            // 2. Branch based on request type
+            if (request.Type == RequestType.ChangeDetection)
+            {
+                return await TestRunChangeDetectionAsync(request, html, package, cancellationToken);
+            }
+            else
+            {
+                return await TestRunAIAssistedExtractionAsync(request, html, package, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Test extraction run failed for {Url}", request.WebsiteUrl);
+            package.Log.Status = "FAILED";
+            package.Log.ErrorMessage = ex.Message;
+            package.Trace.Add($"Error: {ex.Message}");
+            package.Log.EndTime = DateTime.UtcNow;
+            return package;
+        }
+    }
+
+    private async Task<TestResultPackage> TestRunAIAssistedExtractionAsync(
+        ExtractionRequest request,
+        string html,
+        TestResultPackage package,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
             // 2. Generate workflow (always generate for test)
             package.Workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
 
@@ -317,6 +462,7 @@ public class ExtractionService(
                         {
                             _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
                             package.Log.ErrorMessage = ruleResult.ErrorMessage;
+                            package.Log.EndTime = DateTime.UtcNow;
                             return package;
                         }
                     }
@@ -325,11 +471,13 @@ public class ExtractionService(
                         _logger.LogError(ex, "Recovery attempt failed during test");
                         package.Log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
                         package.Trace.Add($"Recovery failed: {ex.Message}");
+                        package.Log.EndTime = DateTime.UtcNow;
                         return package;
                     }
                 }
                 else
                 {
+                    package.Log.EndTime = DateTime.UtcNow;
                     return package;
                 }
             }
@@ -363,6 +511,7 @@ public class ExtractionService(
                     {
                         _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
                         package.Log.ErrorMessage = ruleResult.ErrorMessage;
+                        package.Log.EndTime = DateTime.UtcNow;
                         return package;
                     }
 
@@ -381,6 +530,7 @@ public class ExtractionService(
                     _logger.LogError(ex, "Recovery attempt failed during test");
                     package.Log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
                     package.Trace.Add($"Recovery failed: {ex.Message}");
+                    package.Log.EndTime = DateTime.UtcNow;
                     return package;
                 }
             }
@@ -401,35 +551,120 @@ public class ExtractionService(
             {
                 package.Trace.Add("No items were extracted. The AI might need better instructions or the selectors might be incorrect.");
             }
+
+            package.Log.EndTime = DateTime.UtcNow;
+            return package;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Test extraction run failed for {Url}", request.WebsiteUrl);
+            _logger.LogError(ex, "Test AI-assisted extraction failed for {Url}", request.WebsiteUrl);
             package.Log.Status = "FAILED";
             package.Log.ErrorMessage = ex.Message;
             package.Trace.Add($"Error: {ex.Message}");
-        }
-        finally
-        {
             package.Log.EndTime = DateTime.UtcNow;
+            throw;
         }
+    }
 
-        return package;
+    private async Task<TestResultPackage> TestRunChangeDetectionAsync(
+        ExtractionRequest request,
+        string html,
+        TestResultPackage package,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            // 1. Clean HTML using Gemini's cleanup logic
+            var cleanedHtml = _gemini.CleanHtml(html);
+
+            // 2. Construct minimal workflow with change_detector tool
+            package.Workflow = new ExtractionWorkflow
+            {
+                ExtractionRules = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    Pipeline = new[]
+                    {
+                        new
+                        {
+                            Tool = "change_detector",
+                            Parameters = new
+                            {
+                                Mode = "hash",
+                                ScopeSelector = request.CssSelector ?? "body"
+                            }
+                        }
+                    },
+                    Confidence = 100,
+                    CanProcess = true
+                }),
+                ConfidenceScore = 100,
+                IsActive = true
+            };
+
+            // 3. Apply rules to detect changes
+            var ruleResult = await _scraper.ApplyRulesAsync(cleanedHtml, package.Workflow, cancellationToken);
+            package.Log.ContentHash = ruleResult.ContentHash;
+
+            package.Trace.Add("Change detection prepared. In production, this will run on a schedule to detect changes.");
+            package.Trace.Add($"Content hash: {ruleResult.ContentHash}");
+
+            if (ruleResult.StoppedByTool)
+            {
+                package.Trace.Add("Change detector ready. First run will establish baseline.");
+                package.Results = new List<Dictionary<string, string>>();
+            }
+            else
+            {
+                package.Trace.Add("Change detected! First run would store baseline.");
+                package.Results = new List<Dictionary<string, string>>
+                {
+                    new Dictionary<string, string> 
+                    { 
+                        { "status", "baseline" },
+                        { "title", "Initial Website Snapshot" },
+                        { "description", $"Establishing baseline for {request.WebsiteUrl}. (Test Run)" },
+                        { "content", cleanedHtml }
+                    }
+                };
+            }
+
+            package.Log.ResultsCount = package.Results.Count;
+            package.Log.Status = "SUCCESS";
+            package.Log.EndTime = DateTime.UtcNow;
+            return package;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Test change detection failed for {Url}", request.WebsiteUrl);
+            package.Log.Status = "FAILED";
+            package.Log.ErrorMessage = ex.Message;
+            package.Trace.Add($"Error: {ex.Message}");
+            package.Log.EndTime = DateTime.UtcNow;
+            throw;
+        }
     }
 
     /// <inheritdoc/>
     public async Task CommitTestRunAsync(TestResultPackage package, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("Committing test run results to database for {Url}", package.Request.WebsiteUrl);
-        
+        _logger.LogInformation("Committing test run results to database for {Url}, Type: {Type}", package.Request.WebsiteUrl, package.Request.Type);
+
         // 1. Save Request
         int requestId = await _db.Requests.AddAsync(package.Request);
         package.Request.Id = requestId;
 
-        // 2. Save Workflow
-        package.Workflow.RequestId = requestId;
-        int workflowId = await _db.Workflows.AddAsync(package.Workflow);
-        package.Workflow.Id = workflowId;
+        // 2. For ChangeDetection, we don't need to save workflow yet (will be constructed on-the-fly)
+        // For AIAssistedExtraction, save the generated workflow
+        if (package.Request.Type == RequestType.ChangeDetection)
+        {
+            _logger.LogInformation("Request {RequestId} is ChangeDetection type - workflow will be generated during scheduled runs.", requestId);
+        }
+        else
+        {
+            package.Workflow.RequestId = requestId;
+            int workflowId = await _db.Workflows.AddAsync(package.Workflow);
+            package.Workflow.Id = workflowId;
+        }
 
         // 3. Save Results
         foreach (var raw in package.Results)
@@ -437,6 +672,7 @@ public class ExtractionService(
             var result = new ExtractionResult
             {
                 RequestId = requestId,
+                ResultType = package.Request.Type == RequestType.ChangeDetection ? "BASELINE" : "AI_EXTRACTED",
                 ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
                 Title = raw.GetValueOrDefault("title"),
                 Description = raw.GetValueOrDefault("description"),
@@ -453,7 +689,7 @@ public class ExtractionService(
         package.Log.RequestId = requestId;
         await _db.Logs.AddAsync(package.Log);
 
-        _logger.LogInformation("Committed Request {RequestId} with {ResultCount} results.", requestId, package.Results.Count);
+        _logger.LogInformation("Committed Request {RequestId} with type {Type}.", requestId, package.Request.Type);
     }
 
     /// <inheritdoc/>

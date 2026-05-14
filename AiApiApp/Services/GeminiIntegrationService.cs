@@ -31,6 +31,11 @@ public interface IGeminiIntegrationService
         ExecutionLog failedLog,
         string html,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cleans HTML by removing script, style, and other non-content tags.
+    /// </summary>
+    string CleanHtml(string html);
 }
 
 /// <summary>
@@ -46,7 +51,8 @@ public class GeminiIntegrationService(
 
     // ─── Prompt Templates ────────────────────────────────────────────────────
 
-    private static string CleanHtml(string html)
+    /// <inheritdoc/>
+    public string CleanHtml(string html)
     {
         if (string.IsNullOrWhiteSpace(html)) return html;
 
@@ -82,7 +88,7 @@ public class GeminiIntegrationService(
         return cleaned.Trim();
     }
 
-    private static string BuildGeneratePrompt(ExtractionRequest request, string html, ILogger logger)
+    private string BuildGeneratePrompt(ExtractionRequest request, string html, ILogger logger)
     {
         const int MaxHtmlLength = 50_000;
         var cleanedHtml = CleanHtml(html);
@@ -100,9 +106,7 @@ public class GeminiIntegrationService(
             WEBSITE URL: {{request.WebsiteUrl}}
 
             AVAILABLE TOOLS:
-            1. 'change_detector': Use this to check if the content has changed before performing expensive extraction.
-               Parameters: { "mode": "hash"|"content", "scope_selector": "CSS selector" }
-            2. 'css_selector': Use this to extract repeating structured data.
+            1. 'css_selector': Use this to extract repeating structured data.
                Parameters: { 
                  "container": "VALID non-empty CSS selector for repeating item", 
                  "fields": { 
@@ -113,28 +117,22 @@ public class GeminiIntegrationService(
             PIPELINE RULES:
             - Note: Provide a natural language explanation or direct response to the user's request.
             - CanProcess: A boolean confirming if you successfully translated the request into a valid pipeline. If the request is outside app capabilities or requires clarification, set CanProcess to false, and put the reasoning/question in the Note.
-            - If the user intent involves extracting specific data (like news, prices, or list items), you MUST include a 'css_selector' tool in the pipeline.
-            - METADATA FILTERING HEURISTICS: Use 'css_selector' prior to 'change_detector' whenever possible. This ensures dynamic metadata (e.g., "Page last updated at...") doesn't trigger false positive change alerts. The change detector can evaluate the result of the previous tool.
-            - A pipeline consisting ONLY of a 'change_detector' is considered a failure. Use the 'change_detector' combined with a 'css_selector'.
+            - You MUST include a 'css_selector' tool in the pipeline to extract specific data (like news, prices, or list items).
             - All CSS selectors MUST be valid and MUST NOT be empty strings. If you cannot find a selector for a field, omit that field from the response.
             - CSS SELECTOR ENGINE LIMITATIONS: The engine supports basic selectors and ONLY the following pseudo-classes: :first-child, :last-child, :only-child, :empty. 
             - DO NOT USE: :first-of-type, :nth-child, :nth-of-type, or other complex pseudo-classes.
 
-            FEW-SHOT PATTERNS:
-            Pattern 1 (List Item Selection):
+            FEW-SHOT PATTERN (List Item Selection):
             [ { "tool": "css_selector", "parameters": { "container": ".news-item", "fields": { "title": { "selector": "h2", "attribute": null }, "link": { "selector": "a", "attribute": "href" } } } } ]
-            
-            Pattern 2 (Extractor -> Detector):
-            [ { "tool": "css_selector", "parameters": { "container": ".price-list li", "fields": { "price": { "selector": ".amount", "attribute": null } } } }, { "tool": "change_detector", "parameters": { "mode": "hash", "scope_selector": "body" } } ]
 
             HTML:
             {{trimmedHtml}}
 
-            Create a full, multi-step pipeline that best fulfills the user intent.
+            Create a full pipeline that best fulfills the user intent.
             """;
     }
 
-    private static object GetPipelineSchema()
+    private object GetPipelineSchema()
     {
         var fieldSchema = new
         {
@@ -157,49 +155,29 @@ public class GeminiIntegrationService(
                     type = "array",
                     items = new
                     {
-                        anyOf = new object[]
-                        {
-                            new {
+                        type = "object",
+                        properties = new {
+                            tool = new { type = "string", @enum = new[] { "css_selector" } },
+                            parameters = new {
                                 type = "object",
                                 properties = new {
-                                    tool = new { type = "string", @enum = new[] { "css_selector" } },
-                                    parameters = new {
+                                    container = new { type = "string", description = "CSS selector for repeating item" },
+                                    fields = new {
                                         type = "object",
                                         properties = new {
-                                            container = new { type = "string", description = "CSS selector for repeating item" },
-                                            fields = new {
-                                                type = "object",
-                                                properties = new {
-                                                    title = fieldSchema,
-                                                    link = fieldSchema,
-                                                    description = fieldSchema,
-                                                    content = fieldSchema,
-                                                    image = fieldSchema
-                                                },
-                                                required = new[] { "title" } // Force at least title
-                                            }
+                                            title = fieldSchema,
+                                            link = fieldSchema,
+                                            description = fieldSchema,
+                                            content = fieldSchema,
+                                            image = fieldSchema
                                         },
-                                        required = new[] { "container", "fields" }
+                                        required = new[] { "title" } // Force at least title
                                     }
                                 },
-                                required = new[] { "tool", "parameters" }
-                            },
-                            new {
-                                type = "object",
-                                properties = new {
-                                    tool = new { type = "string", @enum = new[] { "change_detector" } },
-                                    parameters = new {
-                                        type = "object",
-                                        properties = new {
-                                            mode = new { type = "string", @enum = new[] { "hash", "content" } },
-                                            scope_selector = new { type = "string", description = "CSS selector for area to monitor" }
-                                        },
-                                        required = new[] { "mode", "scope_selector" }
-                                    }
-                                },
-                                required = new[] { "tool", "parameters" }
+                                required = new[] { "container", "fields" }
                             }
-                        }
+                        },
+                        required = new[] { "tool", "parameters" }
                     }
                 },
                 confidence = new { type = "integer" },
@@ -210,7 +188,7 @@ public class GeminiIntegrationService(
         };
     }
 
-    private static string BuildRecoveryPrompt(
+    private string BuildRecoveryPrompt(
         ExtractionRequest request,
         ExtractionWorkflow broken,
         ExecutionLog log,

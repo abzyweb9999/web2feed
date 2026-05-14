@@ -1,8 +1,8 @@
-# AI Content Extractor
+﻿# AI Content Extractor
 
 ## Overview
 
-**AI Content Extractor** (Web2Feed) is a cross-platform application built with **.NET MAUI** that transforms any website into an intelligent API using AI-powered automation. Users define what they want from a website in natural language, and the app uses Google's Gemini AI to intelligently extract, monitor, and deliver relevant content to a personalized news feed.
+**AI Content Extractor** (Web2Feed) is a cross-platform application built with **.NET MAUI** that transforms any website into an intelligent API using AI-powered automation. Users define what they want from a website in natural language, and the app uses Google's Gemini AI to extract, monitor, and deliver relevant content to a personalized news feed.
 
 ## Core Concept
 
@@ -10,30 +10,31 @@ Instead of manually writing scrapers or APIs for each website, users simply:
 1. Tell the app what they want from a website (plain English)
 2. The app reads the website content
 3. Sends it to Gemini AI with the user's request
-4. Gemini returns a set of extraction rules the app can execute
-5. The app automatically extracts the content and saves it in a personalized feed
-6. These workflows run on a schedule to monitor for updates
-7. If extraction breaks (website changes), the app self-heals via Gemini
+4. Gemini returns a set of extraction rules the app can execute locally
+5. The app extracts the content and saves it in a personalized feed
+6. A scheduler runs due requests in the background
+7. If extraction breaks, the app self-heals via Gemini recovery
 
 ## Key Features
 
-- **Natural Language Requests**: Users describe what they want in plain English
-- **AI-Powered Extraction**: Gemini AI creates extraction workflows based on website structure
-- **Automated Monitoring**: Scheduled execution of extraction workflows
-- **Self-Healing Logic**: When extraction fails, the app automatically asks Gemini to fix the approach
-- **Unified Feed**: All extracted content appears in a scrollable, card-based news feed
-- **Workflow Management**: Users can view, edit, and manage their extraction requests
-- **History & Tracking**: Full execution history with status, error details, and performance metrics
+- **Natural Language Requests**: Users describe extraction goals in plain English
+- **AI-Powered Extraction**: Gemini AI generates structured extraction workflows
+- **Automated Monitoring**: Background scheduler runs due requests hourly, daily, or weekly
+- **Self-Healing Logic**: Failed workflows are recovered automatically via Gemini
+- **Unified Feed**: Extracted content is displayed in a scrollable feed
+- **Workflow Management**: Users can create, edit, and manage extraction requests
+- **History & Tracking**: Execution history with status, errors, and timing
+- **Secure API Keys**: Gemini key storage via MAUI SecureStorage and a Settings page
 
 ## Use Cases
 
-- **Corporate News Monitoring**: Extract news from company websites automatically
-- **Doctor's Holiday Updates**: Monitor clinic websites for holiday closures
-- **Job Boards**: Track new job postings on specific websites
-- **Product Releases**: Get notified when new products are added to websites
-- **Real Estate**: Monitor property listings for new additions
-- **Sports Results**: Extract scores and results from various sports websites
-- **Price Tracking**: Monitor prices across e-commerce sites
+- **Corporate News Monitoring**: Track new content from company websites
+- **Doctor's Holiday Updates**: Monitor clinic site changes or holiday notices
+- **Job Boards**: Detect new job postings automatically
+- **Product Releases**: Watch for new product pages and announcements
+- **Real Estate**: Follow new listings or changes on property sites
+- **Sports Results**: Extract scores, schedules, and updates
+- **Price Tracking**: Monitor product prices and availability
 
 ## Technical Stack
 
@@ -45,8 +46,9 @@ Instead of manually writing scrapers or APIs for each website, users simply:
 | **Database** | SQLite (sqlite-net-pcl) | ✅ |
 | **AI** | Google Gemini API (REST) | ✅ |
 | **HTTP** | HttpClient + IHttpClientFactory | ✅ |
-| **HTML Parsing** | HtmlAgilityPack (1.12.4) | ✅ Installed |
-| **Scheduling** | Native APIs / WorkManager | 📋 Not yet implemented |
+| **HTML Parsing** | HtmlAgilityPack + Fizzler | ✅ |
+| **Scheduling** | SchedulingService timer | ✅ |
+| **Secure Storage** | MAUI SecureStorage | ✅ |
 
 ## How It Works — User Flow
 
@@ -59,45 +61,44 @@ User Input → Website Content → Gemini AI → Extraction Rules → App Execut
 ### Detailed Flow
 
 1. **User Creates Request**
-   - User enters website URL
-   - User describes what they want to extract
-   - User sets extraction schedule (one-time, daily, hourly, etc.)
+   - Enter a website URL
+   - Describe what to extract
+   - Choose a schedule (hourly, daily, weekly)
 
 2. **First Extraction**
-   - App fetches website content via HttpClient
-   - Sends HTML + user intent to Gemini API
-   - Gemini analyses page structure and returns extraction rules (CSS selectors, etc.)
+   - App fetches website HTML
+   - Sends HTML + user intent to Gemini
+   - Gemini returns extraction workflow JSON
 
 3. **App Executes Workflow**
-   - Fetches website HTML
-   - Applies extraction rules
-   - Parses and formats results
-   - Stores in SQLite database
-   - Adds to user's feed
+   - App applies the workflow locally using HtmlAgilityPack
+   - Results are parsed and saved to SQLite
+   - New items appear in the feed
 
 4. **Scheduled Re-execution**
-   - App runs job at scheduled intervals
-   - Extracts new content
-   - Compares with previous results
-   - Alerts user to changes
+   - SchedulingService checks due active requests every 15 minutes
+   - Due requests are run automatically
+   - New or changed content is added to the feed
 
-5. **Error Recovery (Self-Healing)**
-   - If extraction fails → Send error + previous workflow to Gemini
-   - Gemini suggests updated extraction rules (new workflow version)
-   - App deactivates broken workflow and retries with the new one
+5. **Error Recovery**
+   - Failed extractions trigger Gemini recovery
+   - Broken workflows are replaced with corrected rules
+   - The system retries extraction with the recovered workflow
+
+6. **Secure Settings**
+   - API key storage is handled in Settings via SecureStorage
+   - Settings page provides a safe place to manage the Gemini key
 
 ## Architecture
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed technical architecture.
-
-See [FEATURES.md](FEATURES.md) for detailed feature specifications.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed architecture and service wiring.
 
 ## Development Roadmap
 
 ### Phase 1 (Core Infrastructure) ✅
-- [x] UI screens (6 XAML views with code-behind)
+- [x] UI screens (7 XAML views with code-behind)
 - [x] Data models (5 C# classes)
-- [x] MVVM ViewModels (6 ViewModels)
+- [x] MVVM ViewModels (7 ViewModels)
 - [x] SQLite database layer (sqlite-net-pcl)
 - [x] Repository pattern (4 repositories + interfaces)
 - [x] DI configuration (MauiProgram.cs)
@@ -105,27 +106,26 @@ See [FEATURES.md](FEATURES.md) for detailed feature specifications.
 - [x] Value converters for UI bindings
 - [x] DatabaseService facade
 
-### Phase 2 (AI & Extraction) 🔨 In Progress
+### Phase 2 (AI & Extraction) ✅
 - [x] Gemini API client (GeminiService — REST + JSON)
-- [x] GeminiIntegrationService (prompt templates, workflow generation, error recovery)
-- [x] ExtractionService orchestrator (full pipeline skeleton)
-- [x] WebScrapingService — HTML fetching (HttpClient)
-- [ ] WebScrapingService — Rule application (HtmlAgilityPack ✅ installed, logic pending)
-- [ ] SchedulingService — Background job execution
+- [x] GeminiIntegrationService (workflow generation + recovery)
+- [x] ExtractionService orchestrator
+- [x] WebScrapingService — HTML fetching and rule application
+- [x] SchedulingService — background execution
+- [x] Settings page with SecureStorage API key storage
 
 ### Phase 3 (Polish & Production)
-- [ ] Full HtmlAgilityPack CSS/XPath extraction engine
 - [ ] Retry policies (Polly)
 - [ ] Notifications on new results
 - [ ] Search and filter in feed
 - [ ] Export results (CSV, JSON)
+- [ ] HomePage dashboard with live statistics
 
 ### Phase 4 (Advanced)
-- [ ] Advanced scheduling (cron syntax)
+- [ ] Advanced scheduling (custom cron syntax)
 - [ ] Analytics dashboard
 - [ ] Cloud sync
-- [ ] Machine learning optimizations
-- [ ] Public sharing of workflows
+- [ ] Workflow sharing
 
 ## Getting Started
 
@@ -152,6 +152,7 @@ dotnet build -t:Run -f net8.0-ios
 - `Microsoft.Extensions.Http` (8.0.1)
 - `Microsoft.Extensions.Logging.Debug` (8.0.1)
 - `HtmlAgilityPack` (1.12.4)
+- `Fizzler.Systems.HtmlAgilityPack`
 
 ## License
 

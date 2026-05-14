@@ -40,8 +40,24 @@
                 </Frame>
             </VerticalStackLayout>
 
-            <!-- Description / Goal Section -->
+            <!-- Request Type Selection -->
             <VerticalStackLayout Spacing="10">
+                <Label Text="REQUEST TYPE" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Picker Title="Select request type"
+                        BackgroundColor="{StaticResource SurfaceElevated}"
+                        TextColor="{StaticResource Gray950}"
+                        TitleColor="{StaticResource Gray500}"
+                        x:Name="RequestTypePicker">
+                    <Picker.Items>
+                        <x:String>AI Assisted Extraction</x:String>
+                        <x:String>Change Detection</x:String>
+                    </Picker.Items>
+                </Picker>
+            </VerticalStackLayout>
+
+            <!-- Description / Goal Section — AI Extraction only -->
+            <VerticalStackLayout Spacing="10" IsVisible="{Binding Source={x:Reference RequestTypePicker}, Path=SelectedIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=0}">
                 <Label Text="YOUR GOAL"
                        FontSize="12" FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
@@ -55,6 +71,23 @@
                             TextColor="{StaticResource Gray950}"
                             HeightRequest="100"
                             AutoSize="Disabled" />
+                </Frame>
+            </VerticalStackLayout>
+
+            <!-- CSS Selector Input — Change Detection only (optional) -->
+            <VerticalStackLayout Spacing="10" IsVisible="{Binding Source={x:Reference RequestTypePicker}, Path=SelectedIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=1}">
+                <Label Text="CSS SELECTOR (OPTIONAL)" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Frame Padding="15,0" HeightRequest="50"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="10">
+                    <Entry Placeholder=".main-content (leave empty to monitor entire page)"
+                           PlaceholderColor="{StaticResource Gray400}"
+                           TextColor="{StaticResource Gray950}"
+                           Text="{Binding Request.CssSelector}"
+                           ReturnType="Next"
+                           VerticalOptions="Center" />
                 </Frame>
             </VerticalStackLayout>
 

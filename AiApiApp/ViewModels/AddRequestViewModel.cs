@@ -26,6 +26,8 @@ public class AddRequestViewModel : BaseViewModel
     private bool _showDebug;
     private string _rawJsonPipeline = string.Empty;
     private string _executionTrace = string.Empty;
+    private RequestType _selectedType = RequestType.AIAssistedExtraction;
+    private string _cssSelector = string.Empty;
 
     public AddRequestViewModel(IDatabaseService db, IExtractionService extractionService)
     {
@@ -124,6 +126,23 @@ public class AddRequestViewModel : BaseViewModel
         set => SetProperty(ref _executionTrace, value);
     }
 
+    public RequestType SelectedType
+    {
+        get => _selectedType;
+        set
+        {
+            SetProperty(ref _selectedType, value);
+            IsTested = false;
+            (TestCommand as Command)?.ChangeCanExecute();
+        }
+    }
+
+    public string CssSelector
+    {
+        get => _cssSelector;
+        set => SetProperty(ref _cssSelector, value);
+    }
+
     public int NewRequestId { get; private set; }
 
     // ── Commands ──────────────────────────────────────────────────────────────
@@ -135,10 +154,17 @@ public class AddRequestViewModel : BaseViewModel
 
     // ── Methods ───────────────────────────────────────────────────────────────
 
-    private bool CanTest() =>
-        !string.IsNullOrWhiteSpace(WebsiteUrl) &&
-        !string.IsNullOrWhiteSpace(Description) &&
-        !IsBusy;
+    private bool CanTest()
+    {
+        if (string.IsNullOrWhiteSpace(WebsiteUrl) || IsBusy)
+            return false;
+
+        // AIAssistedExtraction requires a description; ChangeDetection does not
+        if (SelectedType == RequestType.AIAssistedExtraction)
+            return !string.IsNullOrWhiteSpace(Description);
+
+        return true;
+    }
 
     private bool CanSave() => IsTested && !IsBusy;
 
@@ -153,9 +179,11 @@ public class AddRequestViewModel : BaseViewModel
         IsBusy = true;
         (TestCommand as Command)?.ChangeCanExecute();
         (SaveCommand as Command)?.ChangeCanExecute();
-        
+
         ClearError();
-        TestStatus = "Analysing website and generating rules...";
+        TestStatus = SelectedType == RequestType.ChangeDetection
+            ? "Preparing change detector..."
+            : "Analysing website and generating rules...";
         TestResultsPreview.Clear();
         IsTested = false;
 
@@ -168,7 +196,9 @@ public class AddRequestViewModel : BaseViewModel
                 WebsiteUrl = WebsiteUrl.Trim(),
                 Description = Description.Trim(),
                 Schedule = Schedule.Trim(),
-                Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim()
+                Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim(),
+                Type = SelectedType,
+                CssSelector = string.IsNullOrWhiteSpace(CssSelector) ? null : CssSelector.Trim()
             };
 
             _lastTestResult = await _extractionService.TestRunAsync(request);
@@ -185,10 +215,17 @@ public class AddRequestViewModel : BaseViewModel
             if (_lastTestResult.Log.Status == "SUCCESS")
             {
                 IsTested = true;
-                TestStatus = $"Success! Found {_lastTestResult.Results.Count} items.";
-                foreach (var item in _lastTestResult.Results.Take(5))
+                if (SelectedType == RequestType.ChangeDetection)
                 {
-                    TestResultsPreview.Add(item);
+                    TestStatus = "Change detector ready! Save to enable monitoring.";
+                }
+                else
+                {
+                    TestStatus = $"Success! Found {_lastTestResult.Results.Count} items.";
+                    foreach (var item in _lastTestResult.Results.Take(5))
+                    {
+                        TestResultsPreview.Add(item);
+                    }
                 }
             }
             else
@@ -259,6 +296,8 @@ public class AddRequestViewModel : BaseViewModel
         Description = string.Empty;
         Schedule = "daily";
         Notes = string.Empty;
+        SelectedType = RequestType.AIAssistedExtraction;
+        CssSelector = string.Empty;
         IsTested = false;
         _lastTestResult = null;
         TestResultsPreview.Clear();
