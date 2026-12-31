@@ -29,44 +29,72 @@ public class SchedulingService(
     IExtractionService extractionService,
     ILogger<SchedulingService> logger) : ISchedulingService
 {
+    private static readonly TimeSpan FailedRetryBackoff = TimeSpan.FromHours(1);
+
     private readonly IDatabaseService _db = db;
     private readonly IExtractionService _extractionService = extractionService;
     private readonly ILogger<SchedulingService> _logger = logger;
+    private readonly SemaphoreSlim _runLock = new(1, 1);
+    private readonly object _timerLock = new();
     private Timer? _timer;
-    private bool _isProcessing;
 
     public void Start()
     {
-        _logger.LogInformation("Starting scheduling service timer.");
-        // Check every 15 minutes
-        _timer = new Timer(async _ => await RunDueExtractionsAsync(), null, TimeSpan.Zero, TimeSpan.FromMinutes(15));
+        lock (_timerLock)
+        {
+            _timer?.Dispose();
+            _logger.LogInformation("Starting scheduling service timer.");
+            // Check every 15 minutes
+            _timer = new Timer(_ =>
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await RunDueExtractionsAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Unhandled error in scheduled timer callback.");
+                    }
+                });
+            }, null, TimeSpan.Zero, TimeSpan.FromMinutes(15));
+        }
     }
 
     public void Stop()
     {
-        _logger.LogInformation("Stopping scheduling service timer.");
-        _timer?.Dispose();
-        _timer = null;
+        lock (_timerLock)
+        {
+            _logger.LogInformation("Stopping scheduling service timer.");
+            _timer?.Dispose();
+            _timer = null;
+        }
     }
 
     public async Task RunDueExtractionsAsync(CancellationToken ct = default)
     {
-        if (_isProcessing) return;
+        if (!await _runLock.WaitAsync(0, ct))
+            return;
 
-        _isProcessing = true;
         _logger.LogInformation("Checking for due extractions...");
         System.Diagnostics.Debug.WriteLine($"[SchedulingService] Checking for due extractions...");
 
         try
         {
+            // Guarantee schema creation & migrations are finished before querying
+            await _db.InitialiseAsync();
+
             var requests = await _db.Requests.GetAllAsync();
             var activeRequests = requests.Where(r => r.IsActive).ToList();
             System.Diagnostics.Debug.WriteLine($"[SchedulingService] Found {requests.Count} total requests, {activeRequests.Count} active.");
 
             foreach (var request in activeRequests)
             {
+                if (ct.IsCancellationRequested) break;
+
                 bool due = IsDue(request);
-                System.Diagnostics.Debug.WriteLine($"[SchedulingService] Request {request.Id} (Schedule: {request.Schedule}, LastRun: {request.LastRun}): IsDue = {due}");
+                System.Diagnostics.Debug.WriteLine($"[SchedulingService] Request {request.Id} (Schedule: {request.Schedule}, LastRun: {request.LastRun}, LastSuccessRun: {request.LastSuccessRun}): IsDue = {due}");
 
                 if (due)
                 {
@@ -81,7 +109,7 @@ public class SchedulingService(
         }
         finally
         {
-            _isProcessing = false;
+            _runLock.Release();
         }
     }
 
@@ -90,7 +118,14 @@ public class SchedulingService(
         if (request.LastRun == null) return true;
 
         var now = DateTime.UtcNow;
-        var diff = now - request.LastRun.Value;
+
+        // If the most recent run failed, retry after a short backoff instead of waiting a full daily/weekly interval
+        if (request.LastSuccessRun == null || request.LastRun.Value > request.LastSuccessRun.Value)
+        {
+            return (now - request.LastRun.Value) >= FailedRetryBackoff;
+        }
+
+        var diff = now - request.LastSuccessRun.Value;
 
         return request.Schedule.ToLowerInvariant() switch
         {

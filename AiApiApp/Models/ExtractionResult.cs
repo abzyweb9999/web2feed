@@ -51,6 +51,12 @@ public class ExtractionResult
     public string? RawHtmlSnapshot { get; set; }
 
     /// <summary>
+    /// Cleaned, newline-preserving text snapshot used for change-detection diffs.
+    /// Kept separate from Content (which stores the human-readable diff on CHANGE_DETECTED rows).
+    /// </summary>
+    public string? ComparisonSnapshot { get; set; }
+
+    /// <summary>
     /// When this result was extracted
     /// </summary>
     public DateTime ExtractedAt { get; set; } = DateTime.UtcNow;

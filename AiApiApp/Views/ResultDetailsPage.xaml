@@ -43,7 +43,7 @@
                        FontSize="11"
                        FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
-                <Label Text="{Binding Title}"
+                <Label Text="{Binding ResultTitle}"
                        FontSize="20"
                        FontAttributes="Bold"
                        TextColor="{StaticResource Gray950}"
@@ -68,7 +68,7 @@
             </VerticalStackLayout>
 
             <!-- Structured Content -->
-            <VerticalStackLayout Spacing="8" IsVisible="{Binding StructuredBlocks.Count, Converter={StaticResource IntToBoolConverter}, ConverterParameter='0', Converter={StaticResource InverseBoolConverter}}">
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding HasStructuredBlocks}">
                 <Label Text="CONTENT"
                        FontSize="11"
                        FontAttributes="Bold"
@@ -219,9 +219,11 @@
                        FontAttributes="Bold"
                        TextColor="{StaticResource SecondaryDarkText}" />
 
-                <CollectionView ItemsSource="{Binding RelatedResults}"
+                <CollectionView x:Name="RelatedResultsCollection"
+                                ItemsSource="{Binding RelatedResults}"
                                 SelectionMode="Single"
-                                SelectionChangedCommand="{Binding RelatedResultSelectedCommand}">
+                                SelectionChangedCommand="{Binding RelatedResultSelectedCommand}"
+                                SelectionChangedCommandParameter="{Binding SelectedItem, Source={x:Reference RelatedResultsCollection}}">
                     <CollectionView.ItemTemplate>
                         <DataTemplate>
                             <Frame Padding="15,10" Margin="0,5,0,0"

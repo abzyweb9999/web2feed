@@ -1,12 +1,53 @@
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using AiApiApp.Models;
-using HtmlAgilityPack;
 using Fizzler.Systems.HtmlAgilityPack;
+using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
 
 namespace AiApiApp.Services;
+
+public enum ScrapingBlockKind
+{
+    None,
+    HttpBlocked,
+    RateLimited,
+    AntiBotChallenge,
+    JavaScriptRequired,
+    NetworkError,
+    Timeout
+}
+
+/// <summary>
+/// Exception thrown when fetching HTML fails or returns a bot-protection / JS-only shell.
+/// Never attempts to bypass CAPTCHAs or access restrictions.
+/// </summary>
+public class ScrapingFetchException : Exception
+{
+    public int? HttpStatusCode { get; }
+    public ScrapingBlockKind BlockKind { get; }
+    public bool IsPermanentBlock => BlockKind is
+        ScrapingBlockKind.HttpBlocked or
+        ScrapingBlockKind.RateLimited or
+        ScrapingBlockKind.AntiBotChallenge or
+        ScrapingBlockKind.JavaScriptRequired;
+
+    public ScrapingFetchException(
+        string message,
+        ScrapingBlockKind blockKind,
+        int? httpStatusCode = null,
+        Exception? innerException = null)
+        : base(message, innerException)
+    {
+        BlockKind = blockKind;
+        HttpStatusCode = httpStatusCode;
+    }
+}
+
+public record FetchHtmlResult(string Html, int StatusCode, string FinalUrl);
 
 /// <summary>
 /// Service for fetching HTML and applying extraction rules via a tool-based pipeline.
@@ -16,13 +57,17 @@ public interface IWebScrapingService
     /// <summary>Fetches the raw HTML content of a URL.</summary>
     Task<string> FetchHtmlAsync(string url, CancellationToken cancellationToken = default);
 
+    /// <summary>Fetches raw HTML along with HTTP status code and resolved final URL.</summary>
+    Task<FetchHtmlResult> FetchHtmlWithMetadataAsync(string url, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Applies the tool-based extraction pipeline to a raw HTML string.
     /// </summary>
     Task<RuleEngineResult> ApplyRulesAsync(
         string html,
         ExtractionWorkflow workflow,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? baseUrl = null);
 }
 
 /// <summary>
@@ -46,6 +91,46 @@ public class WebScrapingService(
     IDatabaseService db,
     ILogger<WebScrapingService> logger) : IWebScrapingService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private static readonly string[] AntiBotMarkers =
+    [
+        "cf-browser-verification",
+        "cf-challenge",
+        "challenge-platform",
+        "__cf_chl_",
+        "attention required! | cloudflare",
+        "just a moment...",
+        "checking your browser before accessing",
+        "verify you are human",
+        "cf-turnstile",
+        "g-recaptcha",
+        "h-captcha",
+        "px-captcha",
+        "datadome",
+        "incapsula incident id"
+    ];
+
+    private static readonly string[] JsRequiredMarkers =
+    [
+        "enable javascript",
+        "javascript is required",
+        "you need to enable javascript",
+        "please turn on javascript",
+        "javascript muss aktiviert",
+        "bitte aktivieren sie javascript"
+    ];
+
+    private static readonly HashSet<string> UrlAttributes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "href", "src", "data-src", "data-href", "poster"
+    };
+
+    private static readonly HashSet<string> UrlFieldNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "link", "url", "image", "imageurl"
+    };
+
     private readonly IHttpClientFactory _httpClientFactory = httpClientFactory;
     private readonly IDatabaseService _db = db;
     private readonly ILogger<WebScrapingService> _logger = logger;
@@ -53,24 +138,164 @@ public class WebScrapingService(
     /// <inheritdoc/>
     public async Task<string> FetchHtmlAsync(string url, CancellationToken cancellationToken = default)
     {
+        var result = await FetchHtmlWithMetadataAsync(url, cancellationToken);
+        return result.Html;
+    }
+
+    /// <inheritdoc/>
+    public async Task<FetchHtmlResult> FetchHtmlWithMetadataAsync(string url, CancellationToken cancellationToken = default)
+    {
         _logger.LogInformation("Fetching HTML from {Url}", url);
-        using var client = _httpClientFactory.CreateClient("scraper");
-        client.Timeout = TimeSpan.FromSeconds(30);
-        var response = await client.GetAsync(url, cancellationToken);
-        response.EnsureSuccessStatusCode();
-        var html = await response.Content.ReadAsStringAsync(cancellationToken);
-        _logger.LogDebug("Fetched {ByteCount} bytes from {Url}", Encoding.UTF8.GetByteCount(html), url);
-        return html;
+
+        // Do not dispose HttpClient instances created by IHttpClientFactory
+        var client = _httpClientFactory.CreateClient("scraper");
+
+        try
+        {
+            using var response = await client.GetAsync(url, HttpCompletionOption.ResponseContentRead, cancellationToken);
+            var statusCode = (int)response.StatusCode;
+            var finalUrl = response.RequestMessage?.RequestUri?.ToString() ?? url;
+            var html = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                {
+                    throw new ScrapingFetchException(
+                        $"Zugriff blockiert (HTTP {statusCode}). Diese Website erlaubt keinen automatisierten Abruf (Login oder Bot-Schutz).",
+                        ScrapingBlockKind.HttpBlocked,
+                        statusCode);
+                }
+
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    throw new ScrapingFetchException(
+                        "Anfrage limitiert (HTTP 429 — Rate Limit). Bitte später erneut versuchen.",
+                        ScrapingBlockKind.RateLimited,
+                        statusCode);
+                }
+
+                if (response.StatusCode == HttpStatusCode.ServiceUnavailable &&
+                    DetectContentBlock(html, out var challengeReason) == ScrapingBlockKind.AntiBotChallenge)
+                {
+                    throw new ScrapingFetchException(
+                        challengeReason ?? "Zugriff durch Bot-Schutz/Challenge blockiert (HTTP 503).",
+                        ScrapingBlockKind.AntiBotChallenge,
+                        statusCode);
+                }
+
+                throw new ScrapingFetchException(
+                    $"Website lieferte HTTP {statusCode} ({response.ReasonPhrase ?? "Error"}).",
+                    statusCode >= 500 ? ScrapingBlockKind.NetworkError : ScrapingBlockKind.HttpBlocked,
+                    statusCode);
+            }
+
+            var contentBlock = DetectContentBlock(html, out var blockReason);
+            if (contentBlock != ScrapingBlockKind.None)
+            {
+                throw new ScrapingFetchException(
+                    blockReason ?? "Seite konnte ohne Browser/Entsperrung nicht ausgelesen werden.",
+                    contentBlock,
+                    statusCode);
+            }
+
+            _logger.LogDebug("Fetched {ByteCount} bytes (HTTP {StatusCode}) from {Url}",
+                Encoding.UTF8.GetByteCount(html), statusCode, finalUrl);
+
+            return new FetchHtmlResult(html, statusCode, finalUrl);
+        }
+        catch (ScrapingFetchException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new ScrapingFetchException(
+                "Zeitüberschreitung beim Laden der Website (Timeout).",
+                ScrapingBlockKind.Timeout,
+                innerException: ex);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new ScrapingFetchException(
+                $"Netzwerkfehler beim Abrufen der Website: {ex.Message}",
+                ScrapingBlockKind.NetworkError,
+                innerException: ex);
+        }
+    }
+
+    /// <summary>
+    /// Detects anti-bot/CAPTCHA challenges and pure client-side JS/SPA shells from HTML content.
+    /// Does not bypass any protection; only surfaces honest error states.
+    /// </summary>
+    public static ScrapingBlockKind DetectContentBlock(string? html, out string? reason)
+    {
+        reason = null;
+        if (string.IsNullOrWhiteSpace(html))
+            return ScrapingBlockKind.None;
+
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+
+        var title = HtmlEntity.DeEntitize(doc.DocumentNode.SelectSingleNode("//title")?.InnerText ?? string.Empty).Trim();
+        var noscriptText = string.Join(" ",
+            (doc.DocumentNode.SelectNodes("//noscript") ?? Enumerable.Empty<HtmlNode>())
+            .Select(n => HtmlEntity.DeEntitize(n.InnerText)));
+
+        // Remove scripts/styles/noscript before measuring substantive visible text
+        var clone = doc.DocumentNode.CloneNode(deep: true);
+        var noise = clone.SelectNodes(".//script | .//style | .//noscript | .//svg | .//comment()");
+        if (noise != null)
+        {
+            foreach (var n in noise.ToList())
+                n.Remove();
+        }
+        var visibleText = Regex.Replace(HtmlEntity.DeEntitize(clone.InnerText ?? string.Empty), @"\s+", " ").Trim();
+        var rawLower = html.ToLowerInvariant();
+        var titleLower = title.ToLowerInvariant();
+
+        // 1. Anti-Bot / Cloudflare / CAPTCHA challenge pages
+        bool titleLooksLikeChallenge =
+            titleLower.Contains("just a moment") ||
+            titleLower.Contains("attention required") ||
+            titleLower.Contains("checking your browser") ||
+            titleLower.Contains("access denied") ||
+            titleLower.Contains("are you a robot") ||
+            titleLower.Contains("verify you are human");
+
+        bool hasAntiBotMarker = AntiBotMarkers.Any(m => rawLower.Contains(m, StringComparison.Ordinal));
+        if (titleLooksLikeChallenge || (hasAntiBotMarker && visibleText.Length < 1_200))
+        {
+            reason = "Zugriff blockiert (Bot-Schutz/CAPTCHA-Challenge erkannt). Keine automatische Umgehung.";
+            return ScrapingBlockKind.AntiBotChallenge;
+        }
+
+        // 2. Client-side JS / SPA shells
+        var spaMountNode = doc.DocumentNode.SelectSingleNode(
+            "//*[@id='root' or @id='app' or @id='__next' or @id='__nuxt' or local-name()='app-root']");
+        bool hasEmptySpaMount = spaMountNode != null &&
+                                string.IsNullOrWhiteSpace(Regex.Replace(HtmlEntity.DeEntitize(spaMountNode.InnerText ?? string.Empty), @"\s+", " "));
+
+        bool noscriptRequiresJs = JsRequiredMarkers.Any(m => noscriptText.Contains(m, StringComparison.OrdinalIgnoreCase));
+
+        if ((hasEmptySpaMount && visibleText.Length < 250) || (noscriptRequiresJs && visibleText.Length < 400))
+        {
+            reason = "Seite benötigt JavaScript (SPA/Client-Rendering) — ohne Headless-Browser nicht auslesbar.";
+            return ScrapingBlockKind.JavaScriptRequired;
+        }
+
+        return ScrapingBlockKind.None;
     }
 
     /// <inheritdoc/>
     public async Task<RuleEngineResult> ApplyRulesAsync(
         string html,
         ExtractionWorkflow workflow,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? baseUrl = null)
     {
         _logger.LogInformation("Applying rules for Request {RequestId}, Workflow {WorkflowId}", workflow.RequestId, workflow.Id);
-        
+
         var ruleResult = new RuleEngineResult();
 
         if (string.IsNullOrWhiteSpace(workflow.ExtractionRules))
@@ -81,8 +306,7 @@ public class WebScrapingService(
 
         try
         {
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            var pipeline = JsonSerializer.Deserialize<ExtractionPipeline>(workflow.ExtractionRules, options);
+            var pipeline = JsonSerializer.Deserialize<ExtractionPipeline>(workflow.ExtractionRules, JsonOptions);
 
             if (pipeline == null || pipeline.Pipeline == null || pipeline.Pipeline.Count == 0)
             {
@@ -98,7 +322,7 @@ public class WebScrapingService(
             for (int i = 0; i < pipeline.Pipeline.Count; i++)
             {
                 var step = pipeline.Pipeline[i];
-                if (!shouldContinue) 
+                if (!shouldContinue)
                 {
                     ruleResult.StoppedByTool = true;
                     break;
@@ -117,7 +341,14 @@ public class WebScrapingService(
                             break;
 
                         case "css_selector":
-                            ruleResult.Results = ExecuteCssSelector(doc, step.Parameters);
+                            ruleResult.Results = ExecuteCssSelector(doc, step.Parameters, baseUrl, out var selectorError);
+                            if (!string.IsNullOrEmpty(selectorError))
+                            {
+                                ruleResult.FailedTool = step.Tool;
+                                ruleResult.FailedStepIndex = i;
+                                ruleResult.ErrorMessage = selectorError;
+                                return ruleResult;
+                            }
                             break;
 
                         default:
@@ -131,7 +362,7 @@ public class WebScrapingService(
                     ruleResult.FailedTool = step.Tool;
                     ruleResult.FailedStepIndex = i;
                     ruleResult.ErrorMessage = ex.Message;
-                    throw; // Re-throw to be caught by the outer catch
+                    throw;
                 }
             }
 
@@ -142,7 +373,7 @@ public class WebScrapingService(
         {
             if (string.IsNullOrEmpty(ruleResult.ErrorMessage))
                 ruleResult.ErrorMessage = ex.Message;
-            
+
             _logger.LogError(ex, "Error executing extraction pipeline for workflow {WorkflowId}", workflow.Id);
             return ruleResult;
         }
@@ -150,8 +381,7 @@ public class WebScrapingService(
 
     private async Task<(bool Changed, string Hash)> ExecuteChangeDetector(HtmlDocument doc, JsonElement parameters, int requestId, CancellationToken ct)
     {
-        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        var p = JsonSerializer.Deserialize<ChangeDetectorParams>(parameters.GetRawText(), options);
+        var p = JsonSerializer.Deserialize<ChangeDetectorParams>(parameters.GetRawText(), JsonOptions);
         if (p == null) return (true, string.Empty);
 
         HtmlNode? targetNode = null;
@@ -166,12 +396,11 @@ public class WebScrapingService(
                 _logger.LogWarning(ex, "Invalid scope selector: {Selector}", p.ScopeSelector);
             }
         }
-        
+
         targetNode ??= doc.DocumentNode;
         var content = p.Mode == "hash" ? targetNode.InnerHtml : targetNode.InnerText;
         var currentHash = ComputeHash(content);
 
-        // Find the last successful log to compare hash
         var logs = await _db.Logs.GetByRequestIdAsync(requestId);
         var lastSuccess = logs.OrderByDescending(l => l.StartTime).FirstOrDefault(l => l.Status == "SUCCESS");
 
@@ -182,19 +411,23 @@ public class WebScrapingService(
         }
 
         bool hasChanged = lastSuccess.ContentHash != currentHash;
-        _logger.LogInformation("Change detected: {Changed} (Current: {CurrentHash}, Previous: {PreviousHash})", 
-            hasChanged, currentHash, lastSuccess.ContentHash);
-        
+        _logger.LogInformation("Change detected: {Changed}", hasChanged);
+
         return (hasChanged, currentHash);
     }
 
-    private List<Dictionary<string, string>> ExecuteCssSelector(HtmlDocument doc, JsonElement parameters)
+    private List<Dictionary<string, string>> ExecuteCssSelector(
+        HtmlDocument doc,
+        JsonElement parameters,
+        string? baseUrl,
+        out string? errorMessage)
     {
-        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-        var p = JsonSerializer.Deserialize<CssSelectorParams>(parameters.GetRawText(), options);
-        if (p == null || string.IsNullOrWhiteSpace(p.Container)) 
+        errorMessage = null;
+        var p = JsonSerializer.Deserialize<CssSelectorParams>(parameters.GetRawText(), JsonOptions);
+        if (p == null || string.IsNullOrWhiteSpace(p.Container))
         {
-            _logger.LogWarning("Invalid or empty container selector in css_selector tool.");
+            errorMessage = "Invalid or empty container selector in css_selector tool.";
+            _logger.LogWarning("{Error}", errorMessage);
             return new List<Dictionary<string, string>>();
         }
 
@@ -208,11 +441,17 @@ public class WebScrapingService(
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Invalid container selector: {Selector}", p.Container);
+            errorMessage = $"Invalid container CSS selector '{p.Container}': {ex.Message}";
+            _logger.LogWarning(ex, "{Error}", errorMessage);
             return new List<Dictionary<string, string>>();
         }
 
+        Uri? baseUri = null;
+        if (!string.IsNullOrWhiteSpace(baseUrl))
+            Uri.TryCreate(baseUrl, UriKind.Absolute, out baseUri);
+
         var results = new List<Dictionary<string, string>>();
+        var invalidFieldErrors = new List<string>();
 
         foreach (var container in containers)
         {
@@ -232,20 +471,29 @@ public class WebScrapingService(
                     }
                     catch (Exception ex)
                     {
-                        _logger.LogWarning(ex, "Invalid field selector: {Selector} for field {Field}", field.Value.Selector, field.Key);
+                        var fieldErr = $"Invalid selector '{field.Value.Selector}' for field '{field.Key}': {ex.Message}";
+                        if (!invalidFieldErrors.Contains(fieldErr))
+                            invalidFieldErrors.Add(fieldErr);
+                        _logger.LogWarning(ex, "{Error}", fieldErr);
                     }
                 }
 
                 if (node != null)
                 {
-                    string value = string.Empty;
+                    string value;
                     if (string.IsNullOrEmpty(field.Value.Attribute))
                     {
-                        value = node.InnerText?.Trim() ?? string.Empty;
+                        value = Regex.Replace(HtmlEntity.DeEntitize(node.InnerText ?? string.Empty), @"\s+", " ").Trim();
                     }
                     else
                     {
-                        value = node.GetAttributeValue(field.Value.Attribute, "")?.Trim() ?? string.Empty;
+                        value = HtmlEntity.DeEntitize(node.GetAttributeValue(field.Value.Attribute, string.Empty) ?? string.Empty).Trim();
+                        if (!string.IsNullOrEmpty(value) &&
+                            baseUri != null &&
+                            (UrlAttributes.Contains(field.Value.Attribute) || UrlFieldNames.Contains(field.Key)))
+                        {
+                            value = ResolveAbsoluteUrl(baseUri, value);
+                        }
                     }
                     item[field.Key] = value;
                 }
@@ -254,13 +502,40 @@ public class WebScrapingService(
                     item[field.Key] = string.Empty;
                 }
             }
-            results.Add(item);
+
+            // Discard completely empty item dictionaries
+            if (item.Values.Any(v => !string.IsNullOrWhiteSpace(v)))
+                results.Add(item);
+        }
+
+        if (invalidFieldErrors.Count > 0 && results.Count == 0)
+        {
+            errorMessage = string.Join(" | ", invalidFieldErrors);
+        }
+        else if (invalidFieldErrors.Count > 0)
+        {
+            _logger.LogWarning("Some field selectors were invalid: {Errors}", string.Join(" | ", invalidFieldErrors));
+            errorMessage = string.Join(" | ", invalidFieldErrors);
         }
 
         return results;
     }
 
-    private static string ComputeHash(string input)
+    public static string ResolveAbsoluteUrl(Uri baseUri, string rawUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl)) return rawUrl;
+        if (rawUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            rawUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            rawUrl.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ||
+            rawUrl.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase))
+        {
+            return rawUrl;
+        }
+
+        return Uri.TryCreate(baseUri, rawUrl, out var resolved) ? resolved.ToString() : rawUrl;
+    }
+
+    public static string ComputeHash(string input)
     {
         var bytes = Encoding.UTF8.GetBytes(input);
         var hash = SHA256.HashData(bytes);

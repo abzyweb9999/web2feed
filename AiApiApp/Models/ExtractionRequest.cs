@@ -48,6 +48,18 @@ public class ExtractionRequest
     public DateTime? LastRun { get; set; }
 
     /// <summary>
+    /// When the extraction last completed with status SUCCESS.
+    /// Used for scheduling so failed jobs retry promptly instead of waiting a full interval.
+    /// </summary>
+    public DateTime? LastSuccessRun { get; set; }
+
+    /// <summary>
+    /// Persistent counter for consecutive failed auto-recovery attempts.
+    /// Reset on successful extraction or manual edit/save.
+    /// </summary>
+    public int RecoveryFailCount { get; set; } = 0;
+
+    /// <summary>
     /// Whether this request is currently active/enabled
     /// </summary>
     public bool IsActive { get; set; } = true;

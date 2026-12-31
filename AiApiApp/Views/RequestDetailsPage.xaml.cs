@@ -1,3 +1,4 @@
+using AiApiApp.Services;
 using AiApiApp.ViewModels;
 
 namespace AiApiApp.Views;
@@ -6,11 +7,13 @@ namespace AiApiApp.Views;
 public partial class RequestDetailsPage : ContentPage
 {
     private readonly RequestDetailsViewModel _vm;
+    private readonly IRssExportService _rssExport;
 
-    public RequestDetailsPage(RequestDetailsViewModel vm)
+    public RequestDetailsPage(RequestDetailsViewModel vm, IRssExportService rssExport)
     {
         InitializeComponent();
         _vm = vm;
+        _rssExport = rssExport;
         BindingContext = vm;
 
         // Handle request type picker changes
@@ -58,6 +61,25 @@ public partial class RequestDetailsPage : ContentPage
             await _vm.RunNowAsync();
             if (!_vm.HasError)
                 await DisplayAlert("Complete", "Extraction finished successfully.", "OK");
+        }
+    }
+
+    private async void OnExportSourceRssClicked(object sender, EventArgs e)
+    {
+        if (_vm.Request is null) return;
+
+        try
+        {
+            var filePath = await _rssExport.ExportRequestAsync(_vm.Request.Id);
+            var (shared, path) = await _rssExport.ShareRssFileAsync(filePath, "Export Source RSS 2.0");
+            if (!shared)
+            {
+                await DisplayAlert("RSS Exported", $"Source RSS 2.0 feed saved to:\n{path}", "OK");
+            }
+        }
+        catch (Exception ex)
+        {
+            await DisplayAlert("RSS Export Failed", ex.Message, "OK");
         }
     }
 

@@ -55,8 +55,8 @@ public class ResultDetailsViewModel : BaseViewModel
         }
     }
 
-    /// <summary>Title text of the extracted result (shadowing base Title).</summary>
-    public new string ResultTitle => _result?.Title ?? "Untitled";
+    /// <summary>Title text of the extracted result.</summary>
+    public string ResultTitle => _result?.Title ?? "Untitled";
 
     public string? Description => _result?.Description;
     public DateTime ExtractedAt => _result?.ExtractedAt ?? DateTime.UtcNow;
@@ -120,8 +120,14 @@ public class ResultDetailsViewModel : BaseViewModel
     public List<HtmlContentBlock> StructuredBlocks
     {
         get => _structuredContent;
-        set => SetProperty(ref _structuredContent, value);
+        set
+        {
+            SetProperty(ref _structuredContent, value);
+            OnPropertyChanged(nameof(HasStructuredBlocks));
+        }
     }
+
+    public bool HasStructuredBlocks => _structuredContent.Count > 0;
 
     // ── Related results ───────────────────────────────────────────────────────
 

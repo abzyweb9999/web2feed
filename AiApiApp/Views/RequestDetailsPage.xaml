@@ -217,6 +217,17 @@
                         IsEnabled="{Binding IsNotBusy}"
                         Clicked="OnRunExtractionClicked" />
 
+                <Button Text="Export Source RSS"
+                        BackgroundColor="{StaticResource SurfaceElevated}"
+                        BorderColor="{StaticResource Primary}"
+                        BorderWidth="1"
+                        TextColor="{StaticResource PrimaryDark}"
+                        FontAttributes="Bold"
+                        HeightRequest="50"
+                        CornerRadius="10"
+                        IsEnabled="{Binding IsNotBusy}"
+                        Clicked="OnExportSourceRssClicked" />
+
                 <Button Text="Delete Request"
                         BackgroundColor="#C41D3B"
                         TextColor="{StaticResource White}"

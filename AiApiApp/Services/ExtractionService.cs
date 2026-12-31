@@ -1,4 +1,7 @@
+using System.Text.Json;
 using AiApiApp.Models;
+using Fizzler.Systems.HtmlAgilityPack;
+using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
 
 namespace AiApiApp.Services;
@@ -11,8 +14,8 @@ public interface IExtractionService
     /// <summary>Runs the full extraction pipeline for the given request and persists results.</summary>
     Task<ExecutionLog> RunAsync(ExtractionRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>Manually triggers error-recovery: asks Gemini to update the workflow.</summary>
-    Task RecoverAsync(ExtractionRequest request, ExecutionLog failedLog, CancellationToken cancellationToken = default);
+    /// <summary>Triggers error-recovery: asks Gemini to update the workflow (reusing already fetched HTML when provided).</summary>
+    Task RecoverAsync(ExtractionRequest request, ExecutionLog failedLog, string? html = null, CancellationToken cancellationToken = default);
 
     /// <summary>Runs the full extraction pipeline WITHOUT persisting to the database.</summary>
     Task<TestResultPackage> TestRunAsync(ExtractionRequest request, CancellationToken cancellationToken = default);
@@ -24,6 +27,8 @@ public interface IExtractionService
 /// <inheritdoc/>
 public class ExtractionService : IExtractionService
 {
+    public const int MaxRecoveryFailures = 2;
+
     private readonly IDatabaseService _db;
     private readonly IWebScrapingService _scraper;
     private readonly IGeminiIntegrationService _gemini;
@@ -49,9 +54,6 @@ public class ExtractionService : IExtractionService
         ExtractionRequest request,
         CancellationToken cancellationToken = default)
     {
-        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Starting extraction run");
-        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Request object: Id={request?.Id}, Url={request?.WebsiteUrl}, Type={request.Type}");
-
         _logger.LogInformation("Starting extraction run for Request {RequestId}, Type: {Type}", request.Id, request.Type);
 
         var log = new ExecutionLog
@@ -61,23 +63,31 @@ public class ExtractionService : IExtractionService
             IsScheduled = true
         };
 
-        System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAsync] Created ExecutionLog with RequestId={log.RequestId}");
-
         try
         {
-            // 1. Fetch HTML
-            var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
-            log.ResponseSizeBytes = System.Text.Encoding.UTF8.GetByteCount(html);
+            // 1. Fetch HTML with metadata (HTTP status code + SPA/Anti-Bot detection)
+            var fetchResult = await _scraper.FetchHtmlWithMetadataAsync(request.WebsiteUrl, cancellationToken);
+            log.HttpStatusCode = fetchResult.StatusCode;
+            log.ResponseSizeBytes = System.Text.Encoding.UTF8.GetByteCount(fetchResult.Html);
 
             // 2. Branch based on request type
             if (request.Type == RequestType.ChangeDetection)
             {
-                return await RunChangeDetectionAsync(request, html, log, cancellationToken);
+                return await RunChangeDetectionAsync(request, fetchResult.Html, log, cancellationToken);
             }
-            else
-            {
-                return await RunAIAssistedExtractionAsync(request, html, log, cancellationToken);
-            }
+
+            return await RunAIAssistedExtractionAsync(request, fetchResult.Html, fetchResult.FinalUrl, log, cancellationToken);
+        }
+        catch (ScrapingFetchException sfe)
+        {
+            // Never trigger auto-recovery / Gemini calls for HTTP 403/429, Anti-Bot or JS-SPA blocks
+            _logger.LogWarning("Fetch blocked/failed for Request {RequestId} ({BlockKind}, HTTP {StatusCode}): {Message}",
+                request.Id, sfe.BlockKind, sfe.HttpStatusCode, sfe.Message);
+            log.HttpStatusCode = sfe.HttpStatusCode;
+            log.Status = "FAILED";
+            log.ErrorMessage = sfe.Message;
+            log.Notes = sfe.IsPermanentBlock ? $"Blocked ({sfe.BlockKind}) — no auto-recovery triggered." : null;
+            return log;
         }
         catch (Exception ex)
         {
@@ -90,15 +100,23 @@ public class ExtractionService : IExtractionService
         finally
         {
             log.EndTime = DateTime.UtcNow;
-            await _db.Logs.AddAsync(log);
-            request.LastRun = log.EndTime;
-            await _db.Requests.UpdateAsync(request);
+            if (request.Id > 0)
+            {
+                await _db.Logs.AddAsync(log);
+                request.LastRun = log.EndTime;
+                if (string.Equals(log.Status, "SUCCESS", StringComparison.OrdinalIgnoreCase))
+                {
+                    request.LastSuccessRun = log.EndTime;
+                }
+                await _db.Requests.UpdateAsync(request);
+            }
         }
     }
 
     private async Task<ExecutionLog> RunAIAssistedExtractionAsync(
         ExtractionRequest request,
         string html,
+        string baseUrl,
         ExecutionLog log,
         CancellationToken cancellationToken = default)
     {
@@ -106,123 +124,95 @@ public class ExtractionService : IExtractionService
         {
             // 2. Ensure we have extraction rules
             var workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] GetActiveByRequestIdAsync returned: workflow={workflow?.Id ?? 0}, requestId={request.Id}");
 
             if (workflow is null)
             {
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] No active workflow found for Request {request.Id}. Generating new one.");
                 _logger.LogInformation("No active workflow found for Request {RequestId}. Generating new one.", request.Id);
                 workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Generated workflow, now saving to database");
                 workflow.Id = await _db.Workflows.AddAsync(workflow);
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Workflow saved with ID: {workflow.Id}");
-            }
-            else
-            {
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Using existing workflow with ID: {workflow.Id}");
             }
 
-            // 3. Apply rules
-            var ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken);
+            log.WorkflowVersion = workflow.Version;
+
+            // 3. Apply rules (with baseUrl for resolving relative href/src links)
+            var ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken, baseUrl);
             log.ContentHash = ruleResult.ContentHash;
             log.FailedTool = ruleResult.FailedTool;
             log.FailedStepIndex = ruleResult.FailedStepIndex;
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Applied rules. Results count: {ruleResult.Results.Count}, ErrorMessage: '{ruleResult.ErrorMessage}', FailedTool: '{ruleResult.FailedTool}'");
 
-            if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+            bool needsRecovery =
+                (!string.IsNullOrEmpty(ruleResult.ErrorMessage) && ruleResult.FailedTool == "css_selector") ||
+                (ruleResult.Results.Count == 0 && string.IsNullOrEmpty(ruleResult.ErrorMessage) && ruleResult.FailedTool == null && !ruleResult.StoppedByTool);
+
+            if (needsRecovery && request.Id > 0)
             {
-                log.Status = "FAILED";
-                log.ErrorMessage = ruleResult.ErrorMessage;
-
-                // Attempt recovery when CSS selector fails (only if request is persisted)
-                if (ruleResult.FailedTool == "css_selector" && log.RetryCount < 3 && request.Id > 0)
+                if (request.RecoveryFailCount >= MaxRecoveryFailures)
                 {
-                    _logger.LogWarning("CSS selector failed for Request {RequestId}. Attempting recovery...", request.Id);
-                    try
-                    {
-                        await RecoverAsync(request, log, cancellationToken);
-                        _logger.LogInformation("Recovery triggered for Request {RequestId}. Retrying extraction...", request.Id);
+                    _logger.LogWarning(
+                        "Skipping auto-recovery for Request {RequestId}: persistent RecoveryFailCount ({Count}) reached limit ({Max}).",
+                        request.Id, request.RecoveryFailCount, MaxRecoveryFailures);
 
-                        // Re-fetch workflow after recovery
-                        workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
-                        if (workflow != null)
-                        {
-                            ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken);
-                            log.ContentHash = ruleResult.ContentHash;
-                            log.FailedTool = ruleResult.FailedTool;
-                            log.FailedStepIndex = ruleResult.FailedStepIndex;
-
-                            if (string.IsNullOrEmpty(ruleResult.ErrorMessage))
-                            {
-                                _logger.LogInformation("Recovery successful. Continuing extraction...");
-                                // Continue with extracted data
-                            }
-                            else
-                            {
-                                _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
-                                log.Status = "FAILED";
-                                log.ErrorMessage = ruleResult.ErrorMessage;
-                                return log;
-                            }
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Recovery attempt failed for Request {RequestId}", request.Id);
-                        log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
-                        log.Status = "FAILED";
-                        return log;
-                    }
-                }
-                else
-                {
+                    log.Status = "FAILED";
+                    log.ErrorMessage = string.IsNullOrEmpty(ruleResult.ErrorMessage)
+                        ? $"0 results found. Auto-recovery paused after {MaxRecoveryFailures} failed attempts (save/edit request to reset)."
+                        : $"{ruleResult.ErrorMessage} (Auto-recovery paused after {MaxRecoveryFailures} failed attempts.)";
                     return log;
                 }
-            }
 
-            // Detect CSS selector silently returning zero results (only attempt recovery if request is persisted)
-            if (ruleResult.Results.Count == 0 &&
-                string.IsNullOrEmpty(ruleResult.ErrorMessage) &&
-                ruleResult.FailedTool == null &&
-                log.RetryCount < 3 &&
-                request.Id > 0)
-            {
-                _logger.LogWarning("CSS selector returned 0 results for Request {RequestId}. Attempting recovery...", request.Id);
+                if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+                {
+                    log.ErrorMessage = ruleResult.ErrorMessage;
+                }
+
+                _logger.LogWarning("Extraction issue for Request {RequestId}. Attempting single auto-recovery (fail count {FailCount}/{Max})...",
+                    request.Id, request.RecoveryFailCount, MaxRecoveryFailures);
+
                 try
                 {
-                    await RecoverAsync(request, log, cancellationToken);
-                    _logger.LogInformation("Recovery triggered for Request {RequestId}. Retrying extraction...", request.Id);
+                    await RecoverAsync(request, log, html, cancellationToken);
 
-                    // Re-fetch workflow after recovery
                     workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
                     if (workflow != null)
                     {
-                        ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken);
+                        log.WorkflowVersion = workflow.Version;
+                        ruleResult = await _scraper.ApplyRulesAsync(html, workflow, cancellationToken, baseUrl);
                         log.ContentHash = ruleResult.ContentHash;
                         log.FailedTool = ruleResult.FailedTool;
                         log.FailedStepIndex = ruleResult.FailedStepIndex;
 
-                        if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+                        if (!string.IsNullOrEmpty(ruleResult.ErrorMessage) || ruleResult.Results.Count == 0)
                         {
-                            _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
-                            log.Status = "FAILED";
-                            log.ErrorMessage = ruleResult.ErrorMessage;
-                            return log;
+                            request.RecoveryFailCount++;
+                            if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+                            {
+                                log.Status = "FAILED";
+                                log.ErrorMessage = ruleResult.ErrorMessage;
+                                return log;
+                            }
+                            _logger.LogWarning("Recovery produced 0 results for Request {RequestId} (fail count {Count}/{Max}).",
+                                request.Id, request.RecoveryFailCount, MaxRecoveryFailures);
                         }
-
-                        if (ruleResult.Results.Count == 0)
+                        else
                         {
-                            _logger.LogWarning("Recovery produced 0 results again for Request {RequestId}. Continuing anyway.", request.Id);
+                            request.RecoveryFailCount = 0;
                         }
                     }
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Recovery attempt failed for Request {RequestId}", request.Id);
+                    request.RecoveryFailCount++;
+                    _logger.LogError(ex, "Recovery attempt failed for Request {RequestId} (fail count {Count}/{Max}).",
+                        request.Id, request.RecoveryFailCount, MaxRecoveryFailures);
                     log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
                     log.Status = "FAILED";
                     return log;
                 }
+            }
+            else if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+            {
+                log.Status = "FAILED";
+                log.ErrorMessage = ruleResult.ErrorMessage;
+                return log;
             }
 
             if (ruleResult.StoppedByTool)
@@ -235,7 +225,6 @@ public class ExtractionService : IExtractionService
 
             // 4. Persist results
             var existingResults = await _db.Results.GetByRequestIdAsync(request.Id);
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Persisting {ruleResult.Results.Count} results to DB for Request {request.Id}...");
             int newCount = 0;
             foreach (var raw in ruleResult.Results)
             {
@@ -252,19 +241,17 @@ public class ExtractionService : IExtractionService
                     isDuplicate = existingResults.Any(r => r.Title == title);
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Processing result: Title='{title}', Link='{link}', IsDuplicate={isDuplicate}");
-
                 var contentHtml = raw.GetValueOrDefault("content");
-                var structuredBlocks = _viewBuilder.ParseHtml(contentHtml, request.WebsiteUrl);
-                var structuredContent = structuredBlocks.Any() 
-                    ? System.Text.Json.JsonSerializer.Serialize(structuredBlocks) 
+                var structuredBlocks = _viewBuilder.ParseHtml(contentHtml, baseUrl);
+                var structuredContent = structuredBlocks.Any()
+                    ? JsonSerializer.Serialize(structuredBlocks)
                     : null;
 
                 var result = new ExtractionResult
                 {
                     RequestId = request.Id,
                     ResultType = "AI_EXTRACTED",
-                    ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
+                    ExtractedData = JsonSerializer.Serialize(raw),
                     Title = title,
                     Description = raw.GetValueOrDefault("description"),
                     Content = contentHtml,
@@ -282,10 +269,14 @@ public class ExtractionService : IExtractionService
                 }
             }
 
+            if (ruleResult.Results.Count > 0)
+            {
+                request.RecoveryFailCount = 0;
+            }
+
             log.ResultsCount = ruleResult.Results.Count;
             log.NewResultsCount = newCount;
             log.Status = "SUCCESS";
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Successfully persisted {newCount} new results.");
             return log;
         }
         catch (Exception ex)
@@ -306,41 +297,23 @@ public class ExtractionService : IExtractionService
     {
         try
         {
-            // 1. Clean HTML using Gemini's cleanup logic
-            var cleanedHtml = _gemini.CleanHtml(html);
+            // 1. Scope HTML if CssSelector is configured, then extract newline-preserving comparable text
+            var scopedHtml = ExtractScopedHtml(html, request.CssSelector);
+            var comparableText = _gemini.ExtractComparableText(scopedHtml);
+            var currentHash = WebScrapingService.ComputeHash(comparableText);
+            log.ContentHash = currentHash;
 
-            // 2. Construct minimal workflow with change_detector tool
-            var workflow = new ExtractionWorkflow
-            {
-                RequestId = request.Id,
-                ExtractionRules = System.Text.Json.JsonSerializer.Serialize(new
-                {
-                    Pipeline = new[]
-                    {
-                        new
-                        {
-                            Tool = "change_detector",
-                            Parameters = new
-                            {
-                                Mode = "hash",
-                                ScopeSelector = request.CssSelector ?? "body"
-                            }
-                        }
-                    },
-                    Confidence = 100,
-                    CanProcess = true
-                }),
-                ConfidenceScore = 100,
-                IsActive = true
-            };
+            // 2. Compare against last successful log hash
+            var logs = await _db.Logs.GetByRequestIdAsync(request.Id);
+            var lastSuccess = logs
+                .Where(l => l.Status == "SUCCESS" && l.Id != log.Id && !string.IsNullOrEmpty(l.ContentHash))
+                .OrderByDescending(l => l.StartTime)
+                .FirstOrDefault();
 
-            // 3. Apply rules to detect changes
-            var ruleResult = await _scraper.ApplyRulesAsync(cleanedHtml, workflow, cancellationToken);
-            log.ContentHash = ruleResult.ContentHash;
+            bool isFirstSuccess = lastSuccess == null;
+            bool hasChanged = isFirstSuccess || !string.Equals(lastSuccess!.ContentHash, currentHash, StringComparison.Ordinal);
 
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunChangeDetectionAsync] Change detection completed. HasChanged: {!ruleResult.StoppedByTool}");
-
-            if (ruleResult.StoppedByTool)
+            if (!hasChanged)
             {
                 _logger.LogInformation("No changes detected for Request {RequestId}.", request.Id);
                 log.Status = "SUCCESS";
@@ -348,46 +321,46 @@ public class ExtractionService : IExtractionService
                 return log;
             }
 
-            // 4. Determine if this is the first run (baseline) or a change
-            var logs = await _db.Logs.GetByRequestIdAsync(request.Id);
-            bool isFirstSuccess = !logs.Any(l => l.Status == "SUCCESS" && l.Id != log.Id);
+            _logger.LogInformation("Changes detected for Request {RequestId}. IsFirstSuccess: {IsFirstSuccess}", request.Id, isFirstSuccess);
 
-            _logger.LogInformation("Changes detected for Request {RequestId}. Creating result entry. IsFirstSuccess: {IsFirstSuccess}", request.Id, isFirstSuccess);
-
-            string contentForResult = "";
+            string diffText = string.Empty;
             if (!isFirstSuccess)
             {
-                // For CHANGE_DETECTED entries, generate diff against previous baseline
+                // Always diff against the LAST real snapshot (never against "" or a previous diff!)
                 var previousResults = await _db.Results.GetByRequestIdAsync(request.Id);
-                var lastContent = previousResults
+                var previousSnapshot = previousResults
                     .OrderByDescending(r => r.ExtractedAt)
-                    .FirstOrDefault()?.Content;
+                    .Select(r => !string.IsNullOrEmpty(r.ComparisonSnapshot) ? r.ComparisonSnapshot : r.Content)
+                    .FirstOrDefault(s => !string.IsNullOrEmpty(s));
 
-                if (!string.IsNullOrEmpty(lastContent))
+                if (!string.IsNullOrEmpty(previousSnapshot))
                 {
-                    contentForResult = GenerateDiff(lastContent, cleanedHtml);
+                    diffText = GenerateDiff(previousSnapshot, comparableText);
                 }
             }
 
-            var structuredBlocks = _viewBuilder.ParseHtml(contentForResult, request.WebsiteUrl);
-            var structuredContent = structuredBlocks.Any()
-                ? System.Text.Json.JsonSerializer.Serialize(structuredBlocks)
-                : null;
+            var displayContent = isFirstSuccess ? string.Empty : diffText;
+            var description = isFirstSuccess
+                ? $"Baseline established for {request.WebsiteUrl}."
+                : BuildChangeSummary(request.WebsiteUrl, diffText);
 
             var result = new ExtractionResult
             {
                 RequestId = request.Id,
                 ResultType = isFirstSuccess ? "BASELINE" : "CHANGE_DETECTED",
                 Title = isFirstSuccess ? "Initial Website Snapshot" : "Website Content Changed",
-                Description = isFirstSuccess
-                    ? $"Baseline established for {request.WebsiteUrl}."
-                    : $"Changes were detected at {request.WebsiteUrl}.",
-                Content = isFirstSuccess ? "" : contentForResult,
-                StructuredContent = structuredContent,
+                Description = description,
+                Content = displayContent,
+                ComparisonSnapshot = comparableText,
+                Link = request.WebsiteUrl,
                 ExtractedAt = DateTime.UtcNow,
                 IsNew = true,
                 ConfidenceScore = 100,
-                ExtractedData = System.Text.Json.JsonSerializer.Serialize(new { status = isFirstSuccess ? "baseline" : "change_detected", hash = ruleResult.ContentHash })
+                ExtractedData = JsonSerializer.Serialize(new
+                {
+                    status = isFirstSuccess ? "baseline" : "change_detected",
+                    hash = currentHash
+                })
             };
             await _db.Results.AddAsync(result);
 
@@ -395,8 +368,6 @@ public class ExtractionService : IExtractionService
             log.NewResultsCount = 1;
             log.Status = "SUCCESS";
             log.Notes = isFirstSuccess ? "Baseline established." : "Change detected and recorded.";
-
-            System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunChangeDetectionAsync] Change detection result persisted.");
             return log;
         }
         catch (Exception ex)
@@ -416,24 +387,36 @@ public class ExtractionService : IExtractionService
     {
         _logger.LogInformation("Starting TEST extraction run for {Url}, Type: {Type}", request.WebsiteUrl, request.Type);
 
-        var package = new TestResultPackage { Request = request };
-        package.Log = new ExecutionLog { StartTime = DateTime.UtcNow, Status = "TEST" };
+        var package = new TestResultPackage
+        {
+            Request = request,
+            Log = new ExecutionLog { StartTime = DateTime.UtcNow, Status = "TEST" }
+        };
 
         try
         {
-            // 1. Fetch HTML
-            var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
-            package.Log.ResponseSizeBytes = System.Text.Encoding.UTF8.GetByteCount(html);
+            var fetchResult = await _scraper.FetchHtmlWithMetadataAsync(request.WebsiteUrl, cancellationToken);
+            package.Log.HttpStatusCode = fetchResult.StatusCode;
+            package.Log.ResponseSizeBytes = System.Text.Encoding.UTF8.GetByteCount(fetchResult.Html);
+            package.Trace.Add($"Fetched HTTP {fetchResult.StatusCode} ({package.Log.ResponseSizeBytes} bytes).");
 
-            // 2. Branch based on request type
             if (request.Type == RequestType.ChangeDetection)
             {
-                return await TestRunChangeDetectionAsync(request, html, package, cancellationToken);
+                return await TestRunChangeDetectionAsync(request, fetchResult.Html, package, cancellationToken);
             }
-            else
-            {
-                return await TestRunAIAssistedExtractionAsync(request, html, package, cancellationToken);
-            }
+
+            return await TestRunAIAssistedExtractionAsync(request, fetchResult.Html, fetchResult.FinalUrl, package, cancellationToken);
+        }
+        catch (ScrapingFetchException sfe)
+        {
+            _logger.LogWarning("Test fetch blocked/failed for {Url} ({BlockKind}, HTTP {StatusCode}): {Message}",
+                request.WebsiteUrl, sfe.BlockKind, sfe.HttpStatusCode, sfe.Message);
+            package.Log.HttpStatusCode = sfe.HttpStatusCode;
+            package.Log.Status = "FAILED";
+            package.Log.ErrorMessage = sfe.Message;
+            package.Trace.Add($"Blocked ({sfe.BlockKind}): {sfe.Message}");
+            package.Log.EndTime = DateTime.UtcNow;
+            return package;
         }
         catch (Exception ex)
         {
@@ -449,86 +432,32 @@ public class ExtractionService : IExtractionService
     private async Task<TestResultPackage> TestRunAIAssistedExtractionAsync(
         ExtractionRequest request,
         string html,
+        string baseUrl,
         TestResultPackage package,
         CancellationToken cancellationToken = default)
     {
         try
         {
-            // 2. Generate workflow (always generate for test)
             package.Workflow = await _gemini.GenerateWorkflowAsync(request, html, cancellationToken);
 
-            // 3. Apply rules
-            var ruleResult = await _scraper.ApplyRulesAsync(html, package.Workflow, cancellationToken);
+            var ruleResult = await _scraper.ApplyRulesAsync(html, package.Workflow, cancellationToken, baseUrl);
             package.Results = ruleResult.Results;
             package.Log.ContentHash = ruleResult.ContentHash;
             package.Log.FailedTool = ruleResult.FailedTool;
             package.Log.FailedStepIndex = ruleResult.FailedStepIndex;
 
-            if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+            bool needsRecovery =
+                (!string.IsNullOrEmpty(ruleResult.ErrorMessage) && ruleResult.FailedTool == "css_selector") ||
+                (ruleResult.Results.Count == 0 && string.IsNullOrEmpty(ruleResult.ErrorMessage) && ruleResult.FailedTool == null);
+
+            if (needsRecovery && package.Log.RetryCount < 1)
             {
-                package.Log.Status = "FAILED";
+                package.Log.RetryCount++;
                 package.Log.ErrorMessage = ruleResult.ErrorMessage;
-                package.Trace.Add($"Tool '{ruleResult.FailedTool}' failed: {ruleResult.ErrorMessage}");
+                package.Trace.Add(string.IsNullOrEmpty(ruleResult.ErrorMessage)
+                    ? "CSS selector returned 0 results. Attempting 1 recovery with Gemini..."
+                    : $"CSS selector failed ({ruleResult.ErrorMessage}). Attempting 1 recovery with Gemini...");
 
-                // Attempt recovery when CSS selector fails
-                if (ruleResult.FailedTool == "css_selector" && package.Log.RetryCount < 3)
-                {
-                    _logger.LogWarning("CSS selector failed during test. Attempting recovery...");
-                    package.Trace.Add("CSS selector failed. Attempting recovery with Gemini...");
-                    try
-                    {
-                        var tempRequest = new ExtractionRequest
-                        {
-                            WebsiteUrl = request.WebsiteUrl,
-                            Description = request.Description
-                        };
-                        var recovered = await _gemini.RecoverWorkflowAsync(tempRequest, package.Workflow, package.Log, html, cancellationToken);
-                        package.Workflow = recovered;
-                        package.Trace.Add("Recovery successful. Retrying extraction...");
-
-                        ruleResult = await _scraper.ApplyRulesAsync(html, recovered, cancellationToken);
-                        package.Results = ruleResult.Results;
-                        package.Log.ContentHash = ruleResult.ContentHash;
-                        package.Log.FailedTool = ruleResult.FailedTool;
-                        package.Log.FailedStepIndex = ruleResult.FailedStepIndex;
-
-                        if (string.IsNullOrEmpty(ruleResult.ErrorMessage))
-                        {
-                            _logger.LogInformation("Recovery successful for test run.");
-                            package.Trace.Add("Recovery succeeded. Continuing with extracted data.");
-                        }
-                        else
-                        {
-                            _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
-                            package.Log.ErrorMessage = ruleResult.ErrorMessage;
-                            package.Log.EndTime = DateTime.UtcNow;
-                            return package;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Recovery attempt failed during test");
-                        package.Log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
-                        package.Trace.Add($"Recovery failed: {ex.Message}");
-                        package.Log.EndTime = DateTime.UtcNow;
-                        return package;
-                    }
-                }
-                else
-                {
-                    package.Log.EndTime = DateTime.UtcNow;
-                    return package;
-                }
-            }
-
-            // Detect CSS selector silently returning zero results
-            if (ruleResult.Results.Count == 0 &&
-                string.IsNullOrEmpty(ruleResult.ErrorMessage) &&
-                ruleResult.FailedTool == null &&
-                package.Log.RetryCount < 3)
-            {
-                _logger.LogWarning("CSS selector returned 0 results during test. Attempting recovery...");
-                package.Trace.Add("CSS selector returned 0 results. Attempting recovery with Gemini...");
                 try
                 {
                     var tempRequest = new ExtractionRequest
@@ -538,9 +467,8 @@ public class ExtractionService : IExtractionService
                     };
                     var recovered = await _gemini.RecoverWorkflowAsync(tempRequest, package.Workflow, package.Log, html, cancellationToken);
                     package.Workflow = recovered;
-                    package.Trace.Add("Recovery successful. Retrying extraction...");
 
-                    ruleResult = await _scraper.ApplyRulesAsync(html, recovered, cancellationToken);
+                    ruleResult = await _scraper.ApplyRulesAsync(html, recovered, cancellationToken, baseUrl);
                     package.Results = ruleResult.Results;
                     package.Log.ContentHash = ruleResult.ContentHash;
                     package.Log.FailedTool = ruleResult.FailedTool;
@@ -548,48 +476,41 @@ public class ExtractionService : IExtractionService
 
                     if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
                     {
-                        _logger.LogError("Recovery failed. Error: {Error}", ruleResult.ErrorMessage);
+                        package.Log.Status = "FAILED";
                         package.Log.ErrorMessage = ruleResult.ErrorMessage;
+                        package.Trace.Add($"Recovery failed: {ruleResult.ErrorMessage}");
                         package.Log.EndTime = DateTime.UtcNow;
                         return package;
                     }
 
-                    if (ruleResult.Results.Count == 0)
-                    {
-                        _logger.LogWarning("Recovery produced 0 results again. Continuing anyway.");
-                        package.Trace.Add("Recovery produced 0 results. Continuing with empty set.");
-                    }
-                    else
-                    {
-                        package.Trace.Add($"Recovery succeeded! Found {ruleResult.Results.Count} items.");
-                    }
+                    package.Trace.Add($"Recovery succeeded! Found {ruleResult.Results.Count} items.");
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Recovery attempt failed during test");
+                    package.Log.Status = "FAILED";
                     package.Log.ErrorMessage = $"Recovery attempt failed: {ex.Message}";
                     package.Trace.Add($"Recovery failed: {ex.Message}");
                     package.Log.EndTime = DateTime.UtcNow;
                     return package;
                 }
             }
+            else if (!string.IsNullOrEmpty(ruleResult.ErrorMessage))
+            {
+                package.Log.Status = "FAILED";
+                package.Log.ErrorMessage = ruleResult.ErrorMessage;
+                package.Trace.Add($"Tool '{ruleResult.FailedTool}' failed: {ruleResult.ErrorMessage}");
+                package.Log.EndTime = DateTime.UtcNow;
+                return package;
+            }
 
             if (ruleResult.StoppedByTool)
-            {
                 package.Trace.Add("Execution stopped by tool (e.g. change_detector).");
-            }
 
             package.Log.ResultsCount = package.Results.Count;
             package.Log.Status = "SUCCESS";
-
-            if (package.Results.Count > 0)
-            {
-                package.Trace.Add($"Successfully extracted {package.Results.Count} items.");
-            }
-            else
-            {
-                package.Trace.Add("No items were extracted. The AI might need better instructions or the selectors might be incorrect.");
-            }
+            package.Trace.Add(package.Results.Count > 0
+                ? $"Successfully extracted {package.Results.Count} items."
+                : "No items were extracted. The AI might need better instructions or the selectors might be incorrect.");
 
             package.Log.EndTime = DateTime.UtcNow;
             return package;
@@ -605,7 +526,7 @@ public class ExtractionService : IExtractionService
         }
     }
 
-    private async Task<TestResultPackage> TestRunChangeDetectionAsync(
+    private Task<TestResultPackage> TestRunChangeDetectionAsync(
         ExtractionRequest request,
         string html,
         TestResultPackage package,
@@ -613,13 +534,13 @@ public class ExtractionService : IExtractionService
     {
         try
         {
-            // 1. Clean HTML using Gemini's cleanup logic
-            var cleanedHtml = _gemini.CleanHtml(html);
+            var scopedHtml = ExtractScopedHtml(html, request.CssSelector);
+            var comparableText = _gemini.ExtractComparableText(scopedHtml);
+            var hash = WebScrapingService.ComputeHash(comparableText);
 
-            // 2. Construct minimal workflow with change_detector tool
             package.Workflow = new ExtractionWorkflow
             {
-                ExtractionRules = System.Text.Json.JsonSerializer.Serialize(new
+                ExtractionRules = JsonSerializer.Serialize(new
                 {
                     Pipeline = new[]
                     {
@@ -628,7 +549,7 @@ public class ExtractionService : IExtractionService
                             Tool = "change_detector",
                             Parameters = new
                             {
-                                Mode = "hash",
+                                Mode = "text_hash",
                                 ScopeSelector = request.CssSelector ?? "body"
                             }
                         }
@@ -640,37 +561,24 @@ public class ExtractionService : IExtractionService
                 IsActive = true
             };
 
-            // 3. Apply rules to detect changes
-            var ruleResult = await _scraper.ApplyRulesAsync(cleanedHtml, package.Workflow, cancellationToken);
-            package.Log.ContentHash = ruleResult.ContentHash;
-
-            package.Trace.Add("Change detection prepared. In production, this will run on a schedule to detect changes.");
-            package.Trace.Add($"Content hash: {ruleResult.ContentHash}");
-
-            if (ruleResult.StoppedByTool)
+            package.Log.ContentHash = hash;
+            package.Trace.Add("Change detection prepared (newline-preserving text snapshot).");
+            package.Trace.Add($"Content hash: {hash}");
+            package.Results = new List<Dictionary<string, string>>
             {
-                package.Trace.Add("Change detector ready. First run will establish baseline.");
-                package.Results = new List<Dictionary<string, string>>();
-            }
-            else
-            {
-                package.Trace.Add("Change detected! First run would store baseline.");
-                package.Results = new List<Dictionary<string, string>>
+                new()
                 {
-                    new Dictionary<string, string> 
-                    { 
-                        { "status", "baseline" },
-                        { "title", "Initial Website Snapshot" },
-                        { "description", $"Establishing baseline for {request.WebsiteUrl}. (Test Run)" },
-                        { "content", cleanedHtml }
-                    }
-                };
-            }
+                    { "status", "baseline" },
+                    { "title", "Initial Website Snapshot" },
+                    { "description", $"Establishing baseline for {request.WebsiteUrl}. (Test Run)" },
+                    { "content", comparableText.Length > 1000 ? comparableText[..1000] + "..." : comparableText }
+                }
+            };
 
             package.Log.ResultsCount = package.Results.Count;
             package.Log.Status = "SUCCESS";
             package.Log.EndTime = DateTime.UtcNow;
-            return package;
+            return Task.FromResult(package);
         }
         catch (Exception ex)
         {
@@ -688,39 +596,28 @@ public class ExtractionService : IExtractionService
     {
         _logger.LogInformation("Committing test run results to database for {Url}, Type: {Type}", package.Request.WebsiteUrl, package.Request.Type);
 
-        // 1. Save Request
         int requestId = await _db.Requests.AddAsync(package.Request);
         package.Request.Id = requestId;
 
-        // 2. For ChangeDetection, we don't need to save workflow yet (will be constructed on-the-fly)
-        // For AIAssistedExtraction, save the generated workflow
-        if (package.Request.Type == RequestType.ChangeDetection)
-        {
-            _logger.LogInformation("Request {RequestId} is ChangeDetection type - workflow will be generated during scheduled runs.", requestId);
-        }
-        else
+        if (package.Request.Type != RequestType.ChangeDetection)
         {
             package.Workflow.RequestId = requestId;
             int workflowId = await _db.Workflows.AddAsync(package.Workflow);
             package.Workflow.Id = workflowId;
-        }
 
-        // 3. Save Results (only for AI-assisted extraction, not for change detection)
-        // For ChangeDetection, BASELINE entry will be created on first actual run
-        if (package.Request.Type != RequestType.ChangeDetection)
-        {
             foreach (var raw in package.Results)
             {
                 var contentHtml = raw.GetValueOrDefault("content");
                 var structuredBlocks = _viewBuilder.ParseHtml(contentHtml, package.Request.WebsiteUrl);
-                var structuredContent = structuredBlocks.Any() 
-                    ? System.Text.Json.JsonSerializer.Serialize(structuredBlocks) 
+                var structuredContent = structuredBlocks.Any()
+                    ? JsonSerializer.Serialize(structuredBlocks)
                     : null;
+
                 var result = new ExtractionResult
                 {
                     RequestId = requestId,
                     ResultType = "AI_EXTRACTED",
-                    ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
+                    ExtractedData = JsonSerializer.Serialize(raw),
                     Title = raw.GetValueOrDefault("title"),
                     Description = raw.GetValueOrDefault("description"),
                     Content = contentHtml,
@@ -734,20 +631,17 @@ public class ExtractionService : IExtractionService
             }
         }
 
-        // 4. Save Log
         package.Log.RequestId = requestId;
         await _db.Logs.AddAsync(package.Log);
-
-        _logger.LogInformation("Committed Request {RequestId} with type {Type}.", requestId, package.Request.Type);
     }
 
     /// <inheritdoc/>
     public async Task RecoverAsync(
         ExtractionRequest request,
         ExecutionLog failedLog,
+        string? html = null,
         CancellationToken cancellationToken = default)
     {
-        // Skip recovery if request hasn't been persisted yet (test flow)
         if (request.Id == 0)
         {
             _logger.LogWarning("Cannot recover: Request {RequestId} has not been saved yet.", request.Id);
@@ -757,76 +651,136 @@ public class ExtractionService : IExtractionService
         var workflow = await _db.Workflows.GetActiveByRequestIdAsync(request.Id);
         if (workflow is null) return;
 
-        // Only deactivate if workflow has been persisted (has a PK)
+        failedLog.ErrorRecoveryTriggered = true;
+        failedLog.RetryCount++;
+        if (failedLog.Id > 0)
+        {
+            await _db.Logs.UpdateAsync(failedLog);
+        }
+
+        _logger.LogInformation("Triggering recovery for Request {RequestId}, workflow {WorkflowId}, attempt {Attempt}",
+            request.Id, workflow.Id, failedLog.RetryCount);
+
+        // Reuse already downloaded HTML to avoid double-fetching
+        var targetHtml = html ?? await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
+
+        // Ask Gemini for a new valid workflow FIRST — never deactivate old workflow until the replacement is valid!
+        var recovered = await _gemini.RecoverWorkflowAsync(request, workflow, failedLog, targetHtml, cancellationToken);
+        recovered.RequestId = request.Id;
+        recovered.IsActive = true;
+
+        // Only deactivate previous workflow after recovery succeeded and passed validation
         if (workflow.Id > 0)
         {
             workflow.IsActive = false;
             workflow.LastErrorInfo = failedLog.ErrorMessage;
+            workflow.UpdatedAt = DateTime.UtcNow;
             await _db.Workflows.UpdateAsync(workflow);
         }
 
-        // Update log to indicate recovery attempt
-        if (failedLog.Id > 0)
-        {
-            failedLog.ErrorRecoveryTriggered = true;
-            failedLog.RetryCount++;
-            await _db.Logs.UpdateAsync(failedLog);
-        }
-        else
-        {
-            failedLog.ErrorRecoveryTriggered = true;
-            failedLog.RetryCount++;
-        }
+        recovered.Id = await _db.Workflows.AddAsync(recovered);
+        _logger.LogInformation("Recovery successful for Request {RequestId}. New workflow version: {Version}",
+            request.Id, recovered.Version);
+    }
 
-        _logger.LogInformation("Triggering recovery for Request {RequestId}, failed workflow {WorkflowId}, attempt {Attempt}",
-            request.Id, workflow.Id, failedLog.RetryCount);
+    private string ExtractScopedHtml(string html, string? cssSelector)
+    {
+        if (string.IsNullOrWhiteSpace(cssSelector))
+            return html;
 
         try
         {
-            // Ask Gemini for an updated workflow
-            var html = await _scraper.FetchHtmlAsync(request.WebsiteUrl, cancellationToken);
-            var recovered = await _gemini.RecoverWorkflowAsync(request, workflow, failedLog, html, cancellationToken);
-            await _db.Workflows.AddAsync(recovered);
-
-            _logger.LogInformation("Recovery successful for Request {RequestId}. New workflow version: {Version}",
-                request.Id, recovered.Version);
+            var doc = new HtmlDocument();
+            doc.LoadHtml(html);
+            var node = doc.DocumentNode.QuerySelector(cssSelector);
+            return node != null ? node.OuterHtml : html;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Recovery failed for Request {RequestId}", request.Id);
-            throw;
+            _logger.LogWarning(ex, "Invalid scope selector '{Selector}' for Change Detection; falling back to full document.", cssSelector);
+            return html;
         }
     }
 
-    private string GenerateDiff(string oldContent, string newContent)
+    private static string BuildChangeSummary(string url, string diffText)
     {
-        if (string.IsNullOrEmpty(oldContent) || string.IsNullOrEmpty(newContent))
-            return "";
+        if (string.IsNullOrWhiteSpace(diffText))
+            return $"Changes were detected at {url}.";
 
-        var oldLines = oldContent.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
-        var newLines = newContent.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+        var preview = diffText.Length > 220 ? diffText[..220] + "..." : diffText;
+        return $"Changes detected at {url}:\n{preview}";
+    }
+
+    /// <summary>
+    /// Generates a readable multi-line Vorher/Nachher diff between two newline-preserving snapshots.
+    /// </summary>
+    public static string GenerateDiff(string oldContent, string newContent)
+    {
+        if (string.IsNullOrEmpty(oldContent) && string.IsNullOrEmpty(newContent))
+            return string.Empty;
+
+        var oldLines = (oldContent ?? string.Empty)
+            .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None)
+            .Select(l => l.Trim())
+            .Where(l => !string.IsNullOrEmpty(l))
+            .ToArray();
+
+        var newLines = (newContent ?? string.Empty)
+            .Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None)
+            .Select(l => l.Trim())
+            .Where(l => !string.IsNullOrEmpty(l))
+            .ToArray();
 
         var changes = new List<string>();
-        int maxLines = Math.Max(oldLines.Length, newLines.Length);
+        int i = 0, j = 0;
 
-        for (int i = 0; i < maxLines; i++)
+        while ((i < oldLines.Length || j < newLines.Length) && changes.Count < 40)
         {
-            var oldLine = i < oldLines.Length ? oldLines[i].Trim() : "";
-            var newLine = i < newLines.Length ? newLines[i].Trim() : "";
-
-            if (oldLine != newLine && (!string.IsNullOrEmpty(oldLine) || !string.IsNullOrEmpty(newLine)))
+            if (i < oldLines.Length && j < newLines.Length && oldLines[i] == newLines[j])
             {
-                if (!string.IsNullOrEmpty(oldLine))
-                    changes.Add($"Vorher: {oldLine}");
-                if (!string.IsNullOrEmpty(newLine))
-                    changes.Add($"Nachher: {newLine}");
-                changes.Add("");
+                i++;
+                j++;
+                continue;
             }
 
-            if (changes.Count > 30)
-                break;
+            // Look ahead slightly to align simple insertions or deletions cleanly
+            int foundInNew = (i < oldLines.Length) ? Array.IndexOf(newLines, oldLines[i], j, Math.Min(5, newLines.Length - j)) : -1;
+            int foundInOld = (j < newLines.Length) ? Array.IndexOf(oldLines, newLines[j], i, Math.Min(5, oldLines.Length - i)) : -1;
+
+            if (foundInNew >= 0 && (foundInOld < 0 || (foundInNew - j) <= (foundInOld - i)))
+            {
+                while (j < foundInNew && changes.Count < 40)
+                {
+                    changes.Add($"Nachher: {newLines[j]}");
+                    j++;
+                }
+            }
+            else if (foundInOld >= 0)
+            {
+                while (i < foundInOld && changes.Count < 40)
+                {
+                    changes.Add($"Vorher: {oldLines[i]}");
+                    i++;
+                }
+            }
+            else
+            {
+                if (i < oldLines.Length)
+                {
+                    changes.Add($"Vorher: {oldLines[i]}");
+                    i++;
+                }
+                if (j < newLines.Length && changes.Count < 40)
+                {
+                    changes.Add($"Nachher: {newLines[j]}");
+                    j++;
+                }
+            }
+
+            if (changes.Count > 0 && changes[^1] != string.Empty && changes.Count < 40)
+                changes.Add(string.Empty);
         }
 
-        return string.Join("\n", changes);
+        return string.Join("\n", changes).Trim();
     }
 }

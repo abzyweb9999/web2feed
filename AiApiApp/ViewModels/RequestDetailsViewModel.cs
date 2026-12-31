@@ -186,6 +186,7 @@ public class RequestDetailsViewModel : BaseViewModel
         try
         {
             Request.LastModified = DateTime.UtcNow;
+            Request.RecoveryFailCount = 0; // Reset auto-recovery limit after manual edit/save
             await _db.Requests.UpdateAsync(Request);
         }
         catch (Exception ex)

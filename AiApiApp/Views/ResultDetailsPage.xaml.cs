@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AiApiApp.ViewModels;
 using AiApiApp.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,6 +9,7 @@ namespace AiApiApp.Views;
 public partial class ResultDetailsPage : ContentPage
 {
     private readonly ResultDetailsViewModel _vm;
+    private ResultDetailsViewModel? _subscribedVm;
 
     public ResultDetailsPage(ResultDetailsViewModel vm)
     {
@@ -41,20 +43,30 @@ public partial class ResultDetailsPage : ContentPage
     protected override void OnBindingContextChanged()
     {
         base.OnBindingContextChanged();
+
+        if (_subscribedVm != null)
+        {
+            _subscribedVm.PropertyChanged -= OnVmPropertyChanged;
+            _subscribedVm = null;
+        }
+
         if (BindingContext is ResultDetailsViewModel vm)
         {
-            vm.PropertyChanged += (s, e) =>
+            _subscribedVm = vm;
+            _subscribedVm.PropertyChanged += OnVmPropertyChanged;
+
+            if (vm.HasStructuredBlocks)
             {
-                if (e.PropertyName == nameof(ResultDetailsViewModel.StructuredBlocks))
-                {
-                    UpdateContent(vm);
-                }
-            };
-            // Initial update if already loaded
-            if (vm.StructuredBlocks?.Any() == true)
-            {
-                UpdateContent(vm);
+                MainThread.BeginInvokeOnMainThread(() => UpdateContent(vm));
             }
+        }
+    }
+
+    private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is ResultDetailsViewModel vm && e.PropertyName == nameof(ResultDetailsViewModel.StructuredBlocks))
+        {
+            MainThread.BeginInvokeOnMainThread(() => UpdateContent(vm));
         }
     }
 

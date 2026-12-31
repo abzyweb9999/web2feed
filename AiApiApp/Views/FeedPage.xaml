@@ -8,15 +8,28 @@
     <Grid RowDefinitions="Auto, Auto, *">
 
         <!-- Header -->
-        <VerticalStackLayout Grid.Row="0" Padding="20,10" Spacing="5">
-            <Label Text="Your Feed"
-                   FontSize="32"
-                   FontAttributes="Bold"
-                   TextColor="{StaticResource Gray950}" />
-            <Label Text="AI-extracted updates from your web sources"
-                   FontSize="14"
-                   TextColor="{StaticResource Gray600}" />
-        </VerticalStackLayout>
+        <Grid Grid.Row="0" ColumnDefinitions="*, Auto" Padding="20,10" ColumnSpacing="10">
+            <VerticalStackLayout Grid.Column="0" Spacing="5">
+                <Label Text="Your Feed"
+                       FontSize="32"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource Gray950}" />
+                <Label Text="AI-extracted updates from your web sources"
+                       FontSize="14"
+                       TextColor="{StaticResource Gray600}" />
+            </VerticalStackLayout>
+            <Button Grid.Column="1"
+                    Text="Export RSS"
+                    FontSize="12"
+                    FontAttributes="Bold"
+                    TextColor="{StaticResource White}"
+                    BackgroundColor="{StaticResource Primary}"
+                    Padding="14,8"
+                    HeightRequest="40"
+                    CornerRadius="10"
+                    VerticalOptions="Center"
+                    Clicked="OnExportRssClicked" />
+        </Grid>
 
         <!-- Loading / Error Banner -->
         <VerticalStackLayout Grid.Row="1" Padding="20,0" Spacing="4">

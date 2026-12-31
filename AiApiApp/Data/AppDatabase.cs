@@ -10,6 +10,13 @@ namespace AiApiApp.Data;
 public class AppDatabase
 {
     private readonly SQLiteAsyncConnection _connection;
+    private readonly SemaphoreSlim _initLock = new(1, 1);
+    private bool _isInitialised;
+
+    private sealed class TableInfoColumn
+    {
+        public string name { get; set; } = string.Empty;
+    }
 
     public AppDatabase(string dbPath)
     {
@@ -20,60 +27,78 @@ public class AppDatabase
 
     /// <summary>
     /// Initialises the database by creating all required tables if they don't exist.
-    /// Must be called once on app startup before any repository is used.
+    /// Safe to call multiple times; concurrent callers await the same initialization.
     /// </summary>
     public async Task InitialiseAsync()
     {
-        await _connection.CreateTableAsync<ExtractionRequest>();
-        await _connection.CreateTableAsync<ExtractionResult>();
-        await _connection.CreateTableAsync<ExtractionWorkflow>();
-        await _connection.CreateTableAsync<ExecutionLog>();
+        if (_isInitialised) return;
 
-        // Apply schema migrations for new columns
-        await MigrateSchemaAsync();
+        await _initLock.WaitAsync();
+        try
+        {
+            if (_isInitialised) return;
+
+            await _connection.CreateTableAsync<ExtractionRequest>();
+            await _connection.CreateTableAsync<ExtractionResult>();
+            await _connection.CreateTableAsync<ExtractionWorkflow>();
+            await _connection.CreateTableAsync<ExecutionLog>();
+
+            // Apply schema migrations for new columns
+            await MigrateSchemaAsync();
+            _isInitialised = true;
+        }
+        finally
+        {
+            _initLock.Release();
+        }
     }
 
     /// <summary>
     /// Applies schema migrations to add new columns to existing tables.
-    /// Uses PRAGMA to check if columns exist before adding them.
+    /// Uses PRAGMA table_info with a typed DTO to check if columns exist before adding them.
     /// </summary>
     private async Task MigrateSchemaAsync()
     {
-        try
-        {
-            // ExtractionRequest updates
-            await AddColumnIfMissingAsync("ExtractionRequest", "Type", "INTEGER DEFAULT 0");
-            await AddColumnIfMissingAsync("ExtractionRequest", "CssSelector", "TEXT");
+        // ExtractionRequest updates
+        await AddColumnIfMissingAsync("ExtractionRequest", "Type", "INTEGER DEFAULT 0");
+        await AddColumnIfMissingAsync("ExtractionRequest", "CssSelector", "TEXT");
+        await AddColumnIfMissingAsync("ExtractionRequest", "LastSuccessRun", "INTEGER");
+        await AddColumnIfMissingAsync("ExtractionRequest", "RecoveryFailCount", "INTEGER DEFAULT 0");
 
-            // ExtractionResult updates
-            await AddColumnIfMissingAsync("ExtractionResult", "ResultType", "TEXT");
-            await AddColumnIfMissingAsync("ExtractionResult", "StructuredContent", "TEXT");
+        // ExtractionResult updates
+        await AddColumnIfMissingAsync("ExtractionResult", "ResultType", "TEXT");
+        await AddColumnIfMissingAsync("ExtractionResult", "StructuredContent", "TEXT");
+        await AddColumnIfMissingAsync("ExtractionResult", "ComparisonSnapshot", "TEXT");
 
-            // ExecutionLog updates
-            await AddColumnIfMissingAsync("ExecutionLog", "ContentHash", "TEXT");
-            await AddColumnIfMissingAsync("ExecutionLog", "FailedTool", "TEXT");
-            await AddColumnIfMissingAsync("ExecutionLog", "FailedStepIndex", "INTEGER");
-            await AddColumnIfMissingAsync("ExecutionLog", "ResponseSizeBytes", "INTEGER");
-            await AddColumnIfMissingAsync("ExecutionLog", "HttpStatusCode", "INTEGER");
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"[AppDatabase] Migration error: {ex.Message}");
-        }
+        // ExecutionLog updates
+        await AddColumnIfMissingAsync("ExecutionLog", "ContentHash", "TEXT");
+        await AddColumnIfMissingAsync("ExecutionLog", "FailedTool", "TEXT");
+        await AddColumnIfMissingAsync("ExecutionLog", "FailedStepIndex", "INTEGER");
+        await AddColumnIfMissingAsync("ExecutionLog", "ResponseSizeBytes", "INTEGER");
+        await AddColumnIfMissingAsync("ExecutionLog", "HttpStatusCode", "INTEGER");
     }
 
     /// <summary>
     /// Helper to add a column if it doesn't already exist.
+    /// Logs individual migration failures without aborting remaining migrations.
     /// </summary>
     private async Task AddColumnIfMissingAsync(string tableName, string columnName, string columnType)
     {
-        var columns = await _connection.QueryAsync<dynamic>($"PRAGMA table_info({tableName})");
-        var columnNames = ((IEnumerable<dynamic>)columns).Select(c => (string)c.name).ToList();
-
-        if (!columnNames.Contains(columnName))
+        try
         {
-            await _connection.ExecuteAsync($"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnType}");
-            System.Diagnostics.Debug.WriteLine($"[AppDatabase] Added column {columnName} to {tableName}");
+            var columns = await _connection.QueryAsync<TableInfoColumn>($"PRAGMA table_info(\"{tableName}\")");
+            var exists = columns.Any(c => string.Equals(c.name, columnName, StringComparison.OrdinalIgnoreCase));
+
+            if (!exists)
+            {
+                await _connection.ExecuteAsync($"ALTER TABLE \"{tableName}\" ADD COLUMN \"{columnName}\" {columnType}");
+                System.Diagnostics.Debug.WriteLine($"[AppDatabase] Added column {columnName} to {tableName}");
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[AppDatabase] Migration error on {tableName}.{columnName}: {ex}");
+            Console.Error.WriteLine($"[AppDatabase] Migration error on {tableName}.{columnName}: {ex.Message}");
         }
     }
 

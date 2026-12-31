@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using AiApiApp.Models;
+using HtmlAgilityPack;
 using Microsoft.Extensions.Logging;
 
 namespace AiApiApp.Services;
@@ -33,9 +34,16 @@ public interface IGeminiIntegrationService
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Cleans HTML by removing script, style, and other non-content tags.
+    /// Cleans HTML using HtmlAgilityPack by removing scripts, styles, comments,
+    /// and noisy attributes while keeping header/footer content.
     /// </summary>
     string CleanHtml(string html);
+
+    /// <summary>
+    /// Extracts readable, entity-decoded plain text with preserved block line breaks
+    /// for reliable Change Detection snapshots and multi-line diffs.
+    /// </summary>
+    string ExtractComparableText(string html);
 }
 
 /// <summary>
@@ -46,49 +54,137 @@ public class GeminiIntegrationService(
     GeminiService geminiService,
     ILogger<GeminiIntegrationService> logger) : IGeminiIntegrationService
 {
+    private static readonly string[] RemovableTags =
+    [
+        "script", "style", "svg", "noscript", "iframe", "canvas", "video", "audio", "template", "meta", "link", "base"
+    ];
+
+    private static readonly HashSet<string> BlockTags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "p", "div", "section", "article", "header", "footer", "main", "aside", "nav",
+        "h1", "h2", "h3", "h4", "h5", "h6", "li", "tr", "td", "th", "table", "blockquote", "pre", "hr", "br"
+    };
+
+    private static readonly JsonSerializerOptions IndentedJsonOptions = new() { WriteIndented = true };
+
     private readonly GeminiService _gemini = geminiService;
     private readonly ILogger<GeminiIntegrationService> _logger = logger;
-
-    // ─── Prompt Templates ────────────────────────────────────────────────────
 
     /// <inheritdoc/>
     public string CleanHtml(string html)
     {
-        if (string.IsNullOrWhiteSpace(html)) return html;
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
 
-        var cleaned = html;
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
 
-        // Remove elements that don't contain extractable data
-        cleaned = Regex.Replace(cleaned, @"<(script|style|svg|noscript|header|footer|iframe|canvas|video|audio|template)[^>]*?>.*?</\1>", "", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-        
-        // Remove comments
-        cleaned = Regex.Replace(cleaned, @"<!--.*?-->", "", RegexOptions.Singleline);
-        
-        // Remove standalone tags that add no value
-        cleaned = Regex.Replace(cleaned, @"<(meta|link|base)[^>]*?/?>", "", RegexOptions.IgnoreCase);
+        // Remove non-content elements (explicitly keeps <header> and <footer> for opening hours/notices)
+        var xpath = string.Join(" | ", RemovableTags.Select(t => $"//{t}"));
+        var nodesToRemove = doc.DocumentNode.SelectNodes(xpath);
+        if (nodesToRemove != null)
+        {
+            foreach (var node in nodesToRemove.ToList())
+                node.Remove();
+        }
 
-        // Remove SVG inner tags that might be left behind
-        cleaned = Regex.Replace(cleaned, @"</?(path|g|defs|symbol|use)[^>]*>", "", RegexOptions.IgnoreCase);
+        // Remove HTML comments
+        var comments = doc.DocumentNode.SelectNodes("//comment()");
+        if (comments != null)
+        {
+            foreach (var comment in comments.ToList())
+                comment.Remove();
+        }
 
-        // Remove inline style attributes
-        cleaned = Regex.Replace(cleaned, @"\sstyle\s*=\s*(""[^""]*""|'[^']*')", "", RegexOptions.IgnoreCase);
+        // Strip noisy attributes (inline styles, event handlers, data URIs, aria/role)
+        var elements = doc.DocumentNode.SelectNodes("//*");
+        if (elements != null)
+        {
+            foreach (var element in elements)
+            {
+                if (!element.HasAttributes) continue;
 
-        // Remove inline event handlers (e.g., onclick, onhover)
-        cleaned = Regex.Replace(cleaned, @"\son[a-z]+\s*=\s*(""[^""]*""|'[^']*')", "", RegexOptions.IgnoreCase);
+                var attrsToRemove = element.Attributes
+                    .Where(a =>
+                        a.Name.Equals("style", StringComparison.OrdinalIgnoreCase) ||
+                        a.Name.StartsWith("on", StringComparison.OrdinalIgnoreCase) ||
+                        a.Name.StartsWith("aria-", StringComparison.OrdinalIgnoreCase) ||
+                        a.Name.Equals("role", StringComparison.OrdinalIgnoreCase) ||
+                        (a.Value != null && a.Value.TrimStart().StartsWith("data:", StringComparison.OrdinalIgnoreCase)))
+                    .ToList();
 
-        // Remove base64 data URIs (e.g., huge inline images)
-        cleaned = Regex.Replace(cleaned, @"\s[a-z\-]+\s*=\s*(""data:[^""]*""|'data:[^']*')", "", RegexOptions.IgnoreCase);
+                foreach (var attr in attrsToRemove)
+                    element.Attributes.Remove(attr);
+            }
+        }
 
-        // Remove aria and role attributes to reduce token count
-        cleaned = Regex.Replace(cleaned, @"\s(aria-[a-z\-]+|role)\s*=\s*(""[^""]*""|'[^']*')", "", RegexOptions.IgnoreCase);
-
-        // Collapse whitespace
+        var cleaned = doc.DocumentNode.OuterHtml;
         cleaned = Regex.Replace(cleaned, @"\s+", " ");
-        
         return cleaned.Trim();
     }
 
-    private string BuildGeneratePrompt(ExtractionRequest request, string html, ILogger logger)
+    /// <inheritdoc/>
+    public string ExtractComparableText(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return string.Empty;
+
+        var doc = new HtmlDocument();
+        doc.LoadHtml(html);
+
+        // Remove non-content tags and comments
+        var xpath = string.Join(" | ", RemovableTags.Select(t => $"//{t}"));
+        var nodesToRemove = doc.DocumentNode.SelectNodes(xpath);
+        if (nodesToRemove != null)
+        {
+            foreach (var node in nodesToRemove.ToList())
+                node.Remove();
+        }
+
+        var comments = doc.DocumentNode.SelectNodes("//comment()");
+        if (comments != null)
+        {
+            foreach (var comment in comments.ToList())
+                comment.Remove();
+        }
+
+        var sb = new StringBuilder();
+        var body = doc.DocumentNode.SelectSingleNode("//body") ?? doc.DocumentNode;
+        AppendTextWithBreaks(body, sb);
+
+        var lines = sb.ToString()
+            .Split('\n')
+            .Select(line => Regex.Replace(line, @"[ \t\r]+", " ").Trim())
+            .Where(line => !string.IsNullOrEmpty(line));
+
+        return string.Join("\n", lines);
+    }
+
+    private static void AppendTextWithBreaks(HtmlNode node, StringBuilder sb)
+    {
+        if (node.NodeType == HtmlNodeType.Text)
+        {
+            var decoded = HtmlEntity.DeEntitize(node.InnerText);
+            if (!string.IsNullOrEmpty(decoded))
+            {
+                sb.Append(decoded);
+                sb.Append(' ');
+            }
+            return;
+        }
+
+        if (node.NodeType != HtmlNodeType.Element) return;
+
+        bool isBlock = BlockTags.Contains(node.Name);
+        if (isBlock && sb.Length > 0 && sb[^1] != '\n')
+            sb.Append('\n');
+
+        foreach (var child in node.ChildNodes)
+            AppendTextWithBreaks(child, sb);
+
+        if (isBlock && sb.Length > 0 && sb[^1] != '\n')
+            sb.Append('\n');
+    }
+
+    private string BuildGeneratePrompt(ExtractionRequest request, string html)
     {
         const int MaxHtmlLength = 50_000;
         var cleanedHtml = CleanHtml(html);
@@ -96,7 +192,7 @@ public class GeminiIntegrationService(
             ? cleanedHtml[..MaxHtmlLength] + "\n[HTML TRUNCATED...]"
             : cleanedHtml;
 
-        logger.LogInformation("HTML sent to Gemini ({Length} chars after cleaning):\n{Html}", trimmedHtml.Length, trimmedHtml);
+        _logger.LogInformation("Prepared HTML for Gemini ({Length} chars after cleaning).", trimmedHtml.Length);
 
         return $$"""
             You are a web-scraping expert. Analyse the simplified HTML provided below and the user's intent,
@@ -117,8 +213,9 @@ public class GeminiIntegrationService(
             PIPELINE RULES:
             - Note: Provide a natural language explanation or direct response to the user's request.
             - CanProcess: A boolean confirming if you successfully translated the request into a valid pipeline. If the request is outside app capabilities or requires clarification, set CanProcess to false, and put the reasoning/question in the Note.
-            - You MUST include a 'css_selector' tool in the pipeline to extract specific data (like news, prices, or list items).
+            - You MUST include a 'css_selector' tool in the pipeline to extract specific data (like news, prices, opening hours, notices, or list items).
             - All CSS selectors MUST be valid and MUST NOT be empty strings. If you cannot find a selector for a field, omit that field from the response.
+            - A classic article 'title' field is optional if the page has other structured text (e.g. description/content/link). Include at least one meaningful field.
             - CSS SELECTOR ENGINE LIMITATIONS: The engine supports basic selectors and ONLY the following pseudo-classes: :first-child, :last-child, :only-child, :empty. 
             - DO NOT USE: :first-of-type, :nth-child, :nth-of-type, or other complex pseudo-classes.
 
@@ -132,7 +229,7 @@ public class GeminiIntegrationService(
             """;
     }
 
-    private object GetPipelineSchema()
+    private static object GetPipelineSchema()
     {
         var fieldSchema = new
         {
@@ -156,22 +253,27 @@ public class GeminiIntegrationService(
                     items = new
                     {
                         type = "object",
-                        properties = new {
+                        properties = new
+                        {
                             tool = new { type = "string", @enum = new[] { "css_selector" } },
-                            parameters = new {
+                            parameters = new
+                            {
                                 type = "object",
-                                properties = new {
+                                properties = new
+                                {
                                     container = new { type = "string", description = "CSS selector for repeating item" },
-                                    fields = new {
+                                    fields = new
+                                    {
                                         type = "object",
-                                        properties = new {
+                                        properties = new
+                                        {
                                             title = fieldSchema,
                                             link = fieldSchema,
                                             description = fieldSchema,
                                             content = fieldSchema,
                                             image = fieldSchema
-                                        },
-                                        required = new[] { "title" } // Force at least title
+                                        }
+                                        // Do not hard-require "title" — some pages (e.g. opening hours, notices) lack classic headings
                                     }
                                 },
                                 required = new[] { "container", "fields" }
@@ -192,16 +294,15 @@ public class GeminiIntegrationService(
         ExtractionRequest request,
         ExtractionWorkflow broken,
         ExecutionLog log,
-        string html,
-        ILogger logger)
+        string html)
     {
         const int MaxHtmlLength = 40_000;
         var cleanedHtml = CleanHtml(html);
         var trimmedHtml = cleanedHtml.Length > MaxHtmlLength ? cleanedHtml[..MaxHtmlLength] : cleanedHtml;
 
-        logger.LogInformation("Recovery HTML sent to Gemini ({Length} chars after cleaning):\n{Html}", trimmedHtml.Length, trimmedHtml);
+        _logger.LogInformation("Prepared recovery HTML for Gemini ({Length} chars after cleaning).", trimmedHtml.Length);
 
-        var errorContext = log.FailedTool != null 
+        var errorContext = log.FailedTool != null
             ? $"Tool '{log.FailedTool}' failed at step {log.FailedStepIndex}. ERROR: {log.ErrorMessage}"
             : $"ERROR: {log.ErrorMessage}";
 
@@ -220,8 +321,6 @@ public class GeminiIntegrationService(
             """;
     }
 
-    // ─── Interface Implementations ───────────────────────────────────────────
-
     /// <inheritdoc/>
     public async Task<ExtractionWorkflow> GenerateWorkflowAsync(
         ExtractionRequest request,
@@ -229,52 +328,16 @@ public class GeminiIntegrationService(
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(html))
-        {
             _logger.LogWarning("GenerateWorkflowAsync called with empty HTML for Request {Id}", request.Id);
-        }
 
-        var prompt = BuildGeneratePrompt(request, html, _logger);
+        var prompt = BuildGeneratePrompt(request, html);
         _logger.LogInformation("Requesting new workflow from Gemini for Request {Id}", request.Id);
-        
-        var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(prompt, GetPipelineSchema());
 
-        if (pipeline != null)
-        {
-            var json = JsonSerializer.Serialize(pipeline, new JsonSerializerOptions { WriteIndented = true });
-            _logger.LogInformation("Gemini generated pipeline:\n{PipelineJson}", json);
+        var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(
+            prompt, GetPipelineSchema(), cancellationToken);
 
-            if (!pipeline.CanProcess)
-            {
-                _logger.LogWarning("Gemini reported CanProcess = false. Note: {Note}", pipeline.Note);
-                throw new Exception($"AI could not process the request: {pipeline.Note}");
-            }
-
-            // Validation: Ensure at least one css_selector exists AND it has fields
-            var cssTools = pipeline.Pipeline.Where(t => t.Tool == "css_selector").ToList();
-            if (cssTools.Count == 0)
-            {
-                throw new Exception("Server-side validation failed: The AI generated a pipeline without a grounding 'css_selector'.");
-            }
-
-            foreach (var tool in cssTools)
-            {
-                // Basic check to see if fields is empty in the raw JSON
-                if (tool.Parameters.ValueKind == JsonValueKind.Object && 
-                    tool.Parameters.TryGetProperty("fields", out var fields) && 
-                    fields.ValueKind == JsonValueKind.Object && 
-                    fields.EnumerateObject().Count() == 0)
-                {
-                    throw new Exception("Server-side validation failed: The AI generated a 'css_selector' tool but provided no fields to extract.");
-                }
-            }
-        }
-        else
-        {
-            _logger.LogWarning("Gemini returned null or invalid pipeline for Request {Id}", request.Id);
-            throw new Exception("Failed to generate a valid extraction pipeline from AI.");
-        }
-
-        return CreateWorkflowFromPipeline(request.Id, pipeline, version: 1);
+        ValidatePipeline(pipeline, isRecovery: false, request.Id);
+        return CreateWorkflowFromPipeline(request.Id, pipeline!, version: 1);
     }
 
     /// <inheritdoc/>
@@ -286,69 +349,71 @@ public class GeminiIntegrationService(
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(html))
-        {
             _logger.LogWarning("RecoverWorkflowAsync called with empty HTML for Request {Id}", request.Id);
-        }
 
-        // Add retry limit logic
-        if (failedLog.RetryCount >= 3)
-        {
-            throw new Exception("Maximum recovery attempts reached for this workflow.");
-        }
-
-        var prompt = BuildRecoveryPrompt(request, brokenWorkflow, failedLog, html, _logger);
+        var prompt = BuildRecoveryPrompt(request, brokenWorkflow, failedLog, html);
         _logger.LogInformation("Requesting workflow RECOVERY from Gemini for Request {Id}, Version {Version}", request.Id, brokenWorkflow.Version);
 
-        var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(prompt, GetPipelineSchema());
+        var pipeline = await _gemini.GenerateStructuredContentAsync<ExtractionPipeline>(
+            prompt, GetPipelineSchema(), cancellationToken);
+
+        ValidatePipeline(pipeline, isRecovery: true, request.Id);
+        return CreateWorkflowFromPipeline(request.Id, pipeline!, version: brokenWorkflow.Version + 1);
+    }
+
+    private void ValidatePipeline(ExtractionPipeline? pipeline, bool isRecovery, int requestId)
+    {
+        var label = isRecovery ? "recovery " : string.Empty;
 
         if (pipeline == null)
         {
-            _logger.LogWarning("Gemini returned null recovery pipeline for Request {Id}", request.Id);
-            throw new Exception("Failed to generate a valid recovery pipeline from AI.");
+            _logger.LogWarning("Gemini returned null or invalid {Label}pipeline for Request {Id}", label, requestId);
+            throw new Exception($"Failed to generate a valid {label}extraction pipeline from AI.");
         }
 
-        var json = JsonSerializer.Serialize(pipeline, new JsonSerializerOptions { WriteIndented = true });
-        _logger.LogInformation("Gemini generated RECOVERY pipeline:\n{PipelineJson}", json);
+        var json = JsonSerializer.Serialize(pipeline, IndentedJsonOptions);
+        _logger.LogInformation("Gemini generated {Label}pipeline:\n{PipelineJson}", label, json);
 
         if (!pipeline.CanProcess)
         {
-            _logger.LogWarning("Gemini reported CanProcess = false in recovery. Note: {Note}", pipeline.Note);
-            throw new Exception($"AI could not recover the workflow: {pipeline.Note}");
+            _logger.LogWarning("Gemini reported CanProcess = false ({Label}). Note: {Note}", label, pipeline.Note);
+            throw new Exception($"AI could not {(isRecovery ? "recover the workflow" : "process the request")}: {pipeline.Note}");
         }
 
-        // Validation: Ensure at least one css_selector exists AND it has fields
         var cssTools = pipeline.Pipeline.Where(t => t.Tool == "css_selector").ToList();
         if (cssTools.Count == 0)
-        {
-            throw new Exception("Server-side validation failed: The AI generated a recovery pipeline without a grounding 'css_selector'.");
-        }
+            throw new Exception($"Validation failed: The AI generated a {label}pipeline without a 'css_selector' step.");
 
         foreach (var tool in cssTools)
         {
-            if (tool.Parameters.ValueKind == JsonValueKind.Object &&
-                tool.Parameters.TryGetProperty("fields", out var fields) &&
-                fields.ValueKind == JsonValueKind.Object &&
-                fields.EnumerateObject().Count() == 0)
+            if (tool.Parameters.ValueKind != JsonValueKind.Object)
+                throw new Exception("Validation failed: 'css_selector' parameters must be a JSON object.");
+
+            if (!tool.Parameters.TryGetProperty("container", out var container) ||
+                string.IsNullOrWhiteSpace(container.GetString()))
             {
-                throw new Exception("Server-side validation failed: The AI generated a recovery 'css_selector' tool but provided no fields to extract.");
+                throw new Exception("Validation failed: 'css_selector' has an empty container selector.");
+            }
+
+            if (!tool.Parameters.TryGetProperty("fields", out var fields) ||
+                fields.ValueKind != JsonValueKind.Object ||
+                !fields.EnumerateObject().Any())
+            {
+                throw new Exception($"Validation failed: The AI generated a {label}'css_selector' tool without any extraction fields.");
             }
         }
-
-        return CreateWorkflowFromPipeline(request.Id, pipeline, version: brokenWorkflow.Version + 1);
     }
 
-    // ─── Helpers ─────────────────────────────────────────────────────────────
-
-    private static ExtractionWorkflow CreateWorkflowFromPipeline(int requestId, ExtractionPipeline? pipeline, int version)
+    private static ExtractionWorkflow CreateWorkflowFromPipeline(int requestId, ExtractionPipeline pipeline, int version)
     {
-        string rulesJson = pipeline != null ? JsonSerializer.Serialize(pipeline) : "{}";
-        int confidence = pipeline?.Confidence ?? 0;
+        string rulesJson = JsonSerializer.Serialize(pipeline);
+        int confidence = pipeline.Confidence;
 
         return new ExtractionWorkflow
         {
             RequestId = requestId,
             ExtractionRules = rulesJson,
-            AiResponse = rulesJson, // Store the JSON as the AI response too
+            AiResponse = rulesJson,
             Version = version,
             ConfidenceScore = confidence,
             IsActive = true,

@@ -33,45 +33,47 @@ public interface IHtmlViewBuilderService
 public class HtmlViewBuilderService : IHtmlViewBuilderService
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
-    private List<TextSegment> _currentSegments = new();
-    private List<HtmlContentBlock> _blocks = new();
-    private string? _baseUrl;
+
+    private sealed class ParseContext
+    {
+        public List<TextSegment> CurrentSegments { get; set; } = new();
+        public List<HtmlContentBlock> Blocks { get; } = new();
+        public string? BaseUrl { get; init; }
+    }
 
     public List<HtmlContentBlock> ParseHtml(string? html, string? baseUrl = null)
     {
         if (string.IsNullOrWhiteSpace(html))
             return new List<HtmlContentBlock>();
 
-        _blocks = new List<HtmlContentBlock>();
-        _currentSegments = new List<TextSegment>();
-        _baseUrl = baseUrl;
+        var ctx = new ParseContext { BaseUrl = baseUrl };
 
         try
         {
             var doc = new HtmlDocument();
             doc.LoadHtml(html);
 
-            ProcessRecursive(doc.DocumentNode);
-            FlushSegments();
+            ProcessRecursive(doc.DocumentNode, ctx);
+            FlushSegments(ctx);
         }
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"[HtmlViewBuilderService] Parse error: {ex.Message}");
-            _blocks.Clear();
-            _blocks.Add(new ParagraphBlock { Segments = new List<TextSegment> { new TextSegment { Text = html ?? string.Empty } } });
+            ctx.Blocks.Clear();
+            ctx.Blocks.Add(new ParagraphBlock { Segments = new List<TextSegment> { new TextSegment { Text = html ?? string.Empty } } });
         }
 
-        return _blocks;
+        return ctx.Blocks;
     }
 
-    private void ProcessRecursive(HtmlNode node)
+    private static void ProcessRecursive(HtmlNode node, ParseContext ctx)
     {
         if (node.NodeType == HtmlNodeType.Text)
         {
             var text = HtmlEntity.DeEntitize(node.InnerText);
-            if (!string.IsNullOrWhiteSpace(text) || (text.Contains(" ") && _currentSegments.Any()))
+            if (!string.IsNullOrWhiteSpace(text) || (text.Contains(" ") && ctx.CurrentSegments.Any()))
             {
-                _currentSegments.Add(new TextSegment { Text = text });
+                ctx.CurrentSegments.Add(new TextSegment { Text = text });
             }
             return;
         }
@@ -88,8 +90,8 @@ public class HtmlViewBuilderService : IHtmlViewBuilderService
             case "h4":
             case "h5":
             case "h6":
-                FlushSegments();
-                _blocks.Add(new HeaderBlock
+                FlushSegments(ctx);
+                ctx.Blocks.Add(new HeaderBlock
                 {
                     Text = HtmlEntity.DeEntitize(node.InnerText).Trim(),
                     Level = int.TryParse(tagName.Substring(1), out var level) ? level : 1
@@ -109,55 +111,52 @@ public class HtmlViewBuilderService : IHtmlViewBuilderService
             case "aside":
                 // Standard block elements
                 bool isListItem = tagName == "li";
-                bool isTableRow = tagName == "tr";
-                
-                if (!isListItem && !isTableRow) FlushSegments();
-                
+
+                FlushSegments(ctx);
+
                 if (isListItem)
                 {
-                    FlushSegments();
-                    _currentSegments.Add(new TextSegment { Text = "• ", IsBold = true });
+                    ctx.CurrentSegments.Add(new TextSegment { Text = "• ", IsBold = true });
                 }
 
                 foreach (var child in node.ChildNodes)
                 {
-                    ProcessRecursive(child);
+                    ProcessRecursive(child, ctx);
                 }
-                
-                if (isListItem || isTableRow) FlushSegments();
-                else FlushSegments();
+
+                FlushSegments(ctx);
                 break;
 
             case "br":
-                _currentSegments.Add(new TextSegment { IsLineBreak = true });
+                ctx.CurrentSegments.Add(new TextSegment { IsLineBreak = true });
                 break;
 
             case "hr":
-                FlushSegments();
-                _blocks.Add(new DividerBlock());
+                FlushSegments(ctx);
+                ctx.Blocks.Add(new DividerBlock());
                 break;
 
             case "ul":
             case "ol":
-                FlushSegments();
-                foreach (var child in node.ChildNodes) ProcessRecursive(child);
-                FlushSegments();
+                FlushSegments(ctx);
+                foreach (var child in node.ChildNodes) ProcessRecursive(child, ctx);
+                FlushSegments(ctx);
                 break;
 
             case "img":
-                FlushSegments();
+                FlushSegments(ctx);
                 var src = node.GetAttributeValue("src", "");
                 var alt = node.GetAttributeValue("alt", "");
                 var titleAttr = node.GetAttributeValue("title", "");
-                
+
                 var imgText = !string.IsNullOrWhiteSpace(alt) ? alt : titleAttr;
                 var cleanedImgText = HtmlEntity.DeEntitize(imgText).Trim();
 
                 if (!string.IsNullOrEmpty(cleanedImgText) || !string.IsNullOrEmpty(src))
                 {
-                    _blocks.Add(new ImageBlock
+                    ctx.Blocks.Add(new ImageBlock
                     {
-                        Url = ResolveUrl(src),
+                        Url = ResolveUrl(src, ctx.BaseUrl),
                         AltText = cleanedImgText
                     });
                 }
@@ -177,48 +176,48 @@ public class HtmlViewBuilderService : IHtmlViewBuilderService
                 // Inline and metadata-heavy custom elements
                 var style = node.GetAttributeValue("style", "");
                 var linkUrl = tagName == "a" ? node.GetAttributeValue("href", "") : null;
-                var resolvedLink = !string.IsNullOrEmpty(linkUrl) ? ResolveUrl(linkUrl) : null;
-                
+                var resolvedLink = !string.IsNullOrEmpty(linkUrl) ? ResolveUrl(linkUrl, ctx.BaseUrl) : null;
+
                 var teaserName = node.GetAttributeValue("data-teaser-name", "");
                 var elementTitle = node.GetAttributeValue("title", "");
-                
+
                 // Reddit specific
                 var author = node.GetAttributeValue("author", "");
                 var score = node.GetAttributeValue("score", "");
                 var subreddit = node.GetAttributeValue("subreddit-prefixed-name", "");
 
-                bool forceBlock = style.Contains("top:", StringComparison.OrdinalIgnoreCase) || 
+                bool forceBlock = style.Contains("top:", StringComparison.OrdinalIgnoreCase) ||
                                  style.Contains("left:", StringComparison.OrdinalIgnoreCase) ||
                                  style.Contains("position:absolute", StringComparison.OrdinalIgnoreCase) ||
                                  tagName == "shreddit-post";
 
-                if (forceBlock) FlushSegments();
-                
-                if (!string.IsNullOrWhiteSpace(teaserName)) AddMetadataSegment(teaserName, "");
-                if (!string.IsNullOrWhiteSpace(subreddit)) AddMetadataSegment(subreddit, "📌 ");
-                if (!string.IsNullOrWhiteSpace(author)) AddMetadataSegment(author, "👤 ");
-                if (!string.IsNullOrWhiteSpace(score)) AddMetadataSegment(score, "⭐ Score: ");
-                if (!string.IsNullOrWhiteSpace(elementTitle) && tagName != "a") AddMetadataSegment(elementTitle, "");
+                if (forceBlock) FlushSegments(ctx);
+
+                if (!string.IsNullOrWhiteSpace(teaserName)) AddMetadataSegment(ctx, teaserName, "");
+                if (!string.IsNullOrWhiteSpace(subreddit)) AddMetadataSegment(ctx, subreddit, "📌 ");
+                if (!string.IsNullOrWhiteSpace(author)) AddMetadataSegment(ctx, author, "👤 ");
+                if (!string.IsNullOrWhiteSpace(score)) AddMetadataSegment(ctx, score, "⭐ Score: ");
+                if (!string.IsNullOrWhiteSpace(elementTitle) && tagName != "a") AddMetadataSegment(ctx, elementTitle, "");
 
                 if (node.ChildNodes.Any(c => IsBlockElement(c.Name)))
                 {
-                    foreach (var child in node.ChildNodes) ProcessRecursive(child);
+                    foreach (var child in node.ChildNodes) ProcessRecursive(child, ctx);
                 }
                 else
                 {
-                    var startIdx = _currentSegments.Count;
-                    foreach (var child in node.ChildNodes) ProcessRecursive(child);
-                    var endIdx = _currentSegments.Count;
+                    var startIdx = ctx.CurrentSegments.Count;
+                    foreach (var child in node.ChildNodes) ProcessRecursive(child, ctx);
+                    var endIdx = ctx.CurrentSegments.Count;
 
                     for (int i = startIdx; i < endIdx; i++)
                     {
-                        if (tagName == "b" || tagName == "strong") _currentSegments[i].IsBold = true;
-                        if (tagName == "i" || tagName == "em") _currentSegments[i].IsItalic = true;
-                        if (resolvedLink != null) _currentSegments[i].LinkUrl = resolvedLink;
+                        if (tagName == "b" || tagName == "strong") ctx.CurrentSegments[i].IsBold = true;
+                        if (tagName == "i" || tagName == "em") ctx.CurrentSegments[i].IsItalic = true;
+                        if (resolvedLink != null) ctx.CurrentSegments[i].LinkUrl = resolvedLink;
                     }
                 }
 
-                if (forceBlock) FlushSegments();
+                if (forceBlock) FlushSegments(ctx);
                 break;
 
             case "script":
@@ -232,52 +231,52 @@ public class HtmlViewBuilderService : IHtmlViewBuilderService
                 break;
 
             default:
-                foreach (var child in node.ChildNodes) ProcessRecursive(child);
+                foreach (var child in node.ChildNodes) ProcessRecursive(child, ctx);
                 break;
         }
     }
 
-    private void AddMetadataSegment(string content, string prefix)
+    private static void AddMetadataSegment(ParseContext ctx, string content, string prefix)
     {
         var text = HtmlEntity.DeEntitize(content).Trim();
         if (!string.IsNullOrWhiteSpace(text))
         {
-            _currentSegments.Add(new TextSegment { Text = prefix + text, IsBold = true });
-            _currentSegments.Add(new TextSegment { IsLineBreak = true });
+            ctx.CurrentSegments.Add(new TextSegment { Text = prefix + text, IsBold = true });
+            ctx.CurrentSegments.Add(new TextSegment { IsLineBreak = true });
         }
     }
 
-    private bool IsBlockElement(string tagName)
+    private static bool IsBlockElement(string tagName)
     {
         string[] blocks = { "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "table", "tr", "section", "article", "img", "br", "hr", "main", "aside" };
         return blocks.Contains(tagName.ToLowerInvariant());
     }
 
-    private void FlushSegments()
+    private static void FlushSegments(ParseContext ctx)
     {
-        if (_currentSegments.Any(s => !string.IsNullOrWhiteSpace(s.Text) || s.IsLineBreak))
+        if (ctx.CurrentSegments.Any(s => !string.IsNullOrWhiteSpace(s.Text) || s.IsLineBreak))
         {
-            var cleaned = _currentSegments.ToList();
+            var cleaned = ctx.CurrentSegments.ToList();
             while (cleaned.Count > 0 && string.IsNullOrWhiteSpace(cleaned[0].Text) && !cleaned[0].IsLineBreak) cleaned.RemoveAt(0);
             while (cleaned.Count > 0 && string.IsNullOrWhiteSpace(cleaned[^1].Text) && !cleaned[^1].IsLineBreak) cleaned.RemoveAt(cleaned.Count - 1);
 
             if (cleaned.Any())
             {
-                _blocks.Add(new ParagraphBlock { Segments = cleaned });
+                ctx.Blocks.Add(new ParagraphBlock { Segments = cleaned });
             }
         }
-        _currentSegments = new List<TextSegment>();
+        ctx.CurrentSegments = new List<TextSegment>();
     }
 
-    private string ResolveUrl(string url)
+    private static string ResolveUrl(string url, string? baseUrl)
     {
         if (string.IsNullOrEmpty(url)) return url;
         if (url.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return url;
-        if (string.IsNullOrEmpty(_baseUrl)) return url;
+        if (string.IsNullOrEmpty(baseUrl)) return url;
 
         try
         {
-            if (Uri.TryCreate(new Uri(_baseUrl), url, out var resolved))
+            if (Uri.TryCreate(new Uri(baseUrl), url, out var resolved))
             {
                 return resolved.ToString();
             }

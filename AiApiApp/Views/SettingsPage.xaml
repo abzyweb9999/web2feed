@@ -5,60 +5,93 @@
              Title="Settings"
              BackgroundColor="{StaticResource OffBlack}">
 
-    <VerticalStackLayout Padding="30" Spacing="25">
-        
-        <Label Text="Configuration"
-               FontSize="24"
-               FontAttributes="Bold"
-               TextColor="{StaticResource Gray950}" />
+    <ScrollView>
+        <VerticalStackLayout Padding="30" Spacing="22">
 
-        <Label Text="Configure your API keys and application preferences."
-               FontSize="14"
-               TextColor="{StaticResource Gray600}" />
+            <Label Text="Configuration"
+                   FontSize="24"
+                   FontAttributes="Bold"
+                   TextColor="{StaticResource Gray950}" />
 
-        <!-- Error Banner -->
-        <Frame IsVisible="{Binding HasError}"
-               BackgroundColor="#C41D3B"
-               BorderColor="Transparent"
-               Padding="12,8"
-               CornerRadius="8">
-            <Label Text="{Binding ErrorMessage}"
-                   TextColor="White"
-                   FontSize="13" />
-        </Frame>
+            <Label Text="Configure your Gemini API key (BYOK) and extraction model."
+                   FontSize="14"
+                   TextColor="{StaticResource Gray600}" />
 
-        <!-- API Key Input -->
-        <VerticalStackLayout Spacing="10">
-            <Label Text="GEMINI API KEY" FontSize="12" FontAttributes="Bold"
-                   TextColor="{StaticResource SecondaryDarkText}" />
-            <Frame Padding="15,0" HeightRequest="50"
-                   BackgroundColor="{StaticResource SurfaceElevated}"
-                   BorderColor="{StaticResource Gray200}"
-                   CornerRadius="10">
-                <Entry Placeholder="Enter your Gemini API key"
-                       PlaceholderColor="{StaticResource Gray400}"
-                       TextColor="{StaticResource Gray950}"
-                       Text="{Binding ApiKey}"
-                       IsPassword="True"
-                       VerticalOptions="Center" />
+            <!-- Error Banner -->
+            <Frame IsVisible="{Binding HasError}"
+                   BackgroundColor="#C41D3B"
+                   BorderColor="Transparent"
+                   Padding="12,8"
+                   CornerRadius="8">
+                <Label Text="{Binding ErrorMessage}"
+                       TextColor="White"
+                       FontSize="13" />
             </Frame>
-            <Label Text="Your key is stored securely on your device."
-                   FontSize="11"
-                   TextColor="{StaticResource Gray500}" />
+
+            <!-- API Key Input -->
+            <VerticalStackLayout Spacing="10">
+                <Label Text="GEMINI API KEY" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Frame Padding="15,0" HeightRequest="50"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="10">
+                    <Entry Placeholder="Enter your Gemini API key"
+                           PlaceholderColor="{StaticResource Gray400}"
+                           TextColor="{StaticResource Gray950}"
+                           Text="{Binding ApiKey}"
+                           IsPassword="True"
+                           VerticalOptions="Center" />
+                </Frame>
+                <Label Text="BYOK: Your key stays locally in this device's SecureStorage and is never sent to any Web2Feed server."
+                       FontSize="11"
+                       TextColor="{StaticResource Gray500}"
+                       LineBreakMode="WordWrap" />
+
+                <!-- EEA / CH / UK notice (UEB-007) -->
+                <Frame Padding="12,10"
+                       BackgroundColor="{StaticResource SurfaceDark}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="8">
+                    <Label Text="Hinweis (EWR/CH/UK): Laut Google Gemini API Additional Terms gelten im EWR, der Schweiz und UK die Paid Services (verknüpftes Cloud-Billing erforderlich), Mindestalter 18+ und berufliche/geschäftliche Nutzung. Keine Rechtsberatung."
+                           FontSize="11"
+                           TextColor="{StaticResource Gray600}"
+                           LineBreakMode="WordWrap" />
+                </Frame>
+            </VerticalStackLayout>
+
+            <!-- Gemini Model Input -->
+            <VerticalStackLayout Spacing="10">
+                <Label Text="GEMINI MODEL" FontSize="12" FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Frame Padding="15,0" HeightRequest="50"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="10">
+                    <Entry Placeholder="gemini-3.5-flash-lite"
+                           PlaceholderColor="{StaticResource Gray400}"
+                           TextColor="{StaticResource Gray950}"
+                           Text="{Binding ModelName}"
+                           VerticalOptions="Center" />
+                </Frame>
+                <Label Text="Default: gemini-3.5-flash-lite (leave blank to reset to default)."
+                       FontSize="11"
+                       TextColor="{StaticResource Gray500}" />
+            </VerticalStackLayout>
+
+            <ActivityIndicator IsRunning="{Binding IsBusy}"
+                               IsVisible="{Binding IsBusy}"
+                               Color="{StaticResource Primary}" />
+
+            <Button Text="Save Settings"
+                    BackgroundColor="{StaticResource Primary}"
+                    TextColor="{StaticResource White}"
+                    FontAttributes="Bold"
+                    HeightRequest="55"
+                    CornerRadius="10"
+                    Command="{Binding SaveCommand}"
+                    IsEnabled="{Binding IsNotBusy}" />
+
         </VerticalStackLayout>
-
-        <ActivityIndicator IsRunning="{Binding IsBusy}"
-                           IsVisible="{Binding IsBusy}"
-                           Color="{StaticResource Primary}" />
-
-        <Button Text="Save Settings"
-                BackgroundColor="{StaticResource Primary}"
-                TextColor="{StaticResource White}"
-                FontAttributes="Bold"
-                HeightRequest="55"
-                CornerRadius="10"
-                Command="{Binding SaveCommand}"
-                IsEnabled="{Binding IsNotBusy}" />
-
-    </VerticalStackLayout>
+    </ScrollView>
 </ContentPage>
