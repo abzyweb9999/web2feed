@@ -6,7 +6,12 @@
     xmlns:local="clr-namespace:AiApiApp.Views"
     Shell.FlyoutBehavior="Flyout"
     Title="AI Content Extractor"
-    BackgroundColor="{StaticResource Secondary}">
+    BackgroundColor="{StaticResource Secondary}"
+    Shell.BackgroundColor="{StaticResource Secondary}"
+    Shell.ForegroundColor="{StaticResource White}"
+    Shell.TitleColor="{StaticResource White}"
+    Shell.DisabledColor="{StaticResource Gray400}"
+    Shell.UnselectedColor="{StaticResource Gray500}">
 
     <!-- Flyout Menu Items -->
     <FlyoutItem Title="Feed" Icon="feed_icon.png">

@@ -71,6 +71,7 @@ namespace AiApiApp
             builder.Services.AddSingleton<ISchedulingService, SchedulingService>();
 
             // ── ViewModels ────────────────────────────────────────────────────
+            builder.Services.AddTransient<HomeViewModel>();
             builder.Services.AddTransient<FeedViewModel>();
             builder.Services.AddTransient<RequestsViewModel>();
             builder.Services.AddTransient<AddRequestViewModel>();

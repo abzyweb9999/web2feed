@@ -30,7 +30,7 @@
                         <Label Text="Total Requests"
                                FontSize="12"
                                TextColor="{StaticResource Gray600}" />
-                        <Label Text="{Binding TotalRequests}"
+                        <Label Text="{Binding TotalRequests, FallbackValue='0'}"
                                FontSize="32"
                                FontAttributes="Bold"
                                TextColor="{StaticResource PrimaryDark}" />
@@ -48,7 +48,7 @@
                         <Label Text="Active"
                                FontSize="12"
                                TextColor="{StaticResource Gray600}" />
-                        <Label Text="{Binding ActiveRequests}"
+                        <Label Text="{Binding ActiveRequests, FallbackValue='0'}"
                                FontSize="32"
                                FontAttributes="Bold"
                                TextColor="{StaticResource Tertiary}" />
@@ -66,7 +66,7 @@
                         <Label Text="Results Extracted"
                                FontSize="12"
                                TextColor="{StaticResource Gray600}" />
-                        <Label Text="{Binding TotalResults}"
+                        <Label Text="{Binding TotalResults, FallbackValue='0'}"
                                FontSize="32"
                                FontAttributes="Bold"
                                TextColor="#FFB81C" />
@@ -84,7 +84,7 @@
                         <Label Text="Success Rate"
                                FontSize="12"
                                TextColor="{StaticResource Gray600}" />
-                        <Label Text="{Binding SuccessRate, StringFormat='{0:F1}%'}"
+                        <Label Text="{Binding SuccessRate, StringFormat='{0:F1}%', FallbackValue='0.0%'}"
                                FontSize="32"
                                FontAttributes="Bold"
                                TextColor="{StaticResource Tertiary}" />
@@ -191,7 +191,7 @@
                            TextColor="{StaticResource Gray500}"
                            VerticalOptions="Center" />
                     <Label Grid.Column="1"
-                           Text="{Binding LastSyncTime, StringFormat='{0:g}'}"
+                           Text="{Binding LastSyncTime, StringFormat='{0:g}', TargetNullValue='Never', FallbackValue='Never'}"
                            FontSize="11"
                            TextColor="{StaticResource PrimaryDark}"
                            FontAttributes="Bold"
