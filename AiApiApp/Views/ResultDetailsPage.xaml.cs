@@ -1,4 +1,6 @@
 using AiApiApp.ViewModels;
+using AiApiApp.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace AiApiApp.Views;
 
@@ -34,6 +36,46 @@ public partial class ResultDetailsPage : ContentPage
             Text = text,
             Title = "Share Result"
         });
+    }
+
+    protected override void OnBindingContextChanged()
+    {
+        base.OnBindingContextChanged();
+        if (BindingContext is ResultDetailsViewModel vm)
+        {
+            vm.PropertyChanged += (s, e) =>
+            {
+                if (e.PropertyName == nameof(ResultDetailsViewModel.StructuredBlocks))
+                {
+                    UpdateContent(vm);
+                }
+            };
+            // Initial update if already loaded
+            if (vm.StructuredBlocks?.Any() == true)
+            {
+                UpdateContent(vm);
+            }
+        }
+    }
+
+    private void UpdateContent(ResultDetailsViewModel vm)
+    {
+        ContentContainer.Children.Clear();
+        if (vm.StructuredBlocks == null || !vm.StructuredBlocks.Any()) return;
+
+        // Use the view builder from the ViewModel's private field (we need to make it accessible or use DI)
+        // Since we are in the View, we can also resolve it from the ServiceProvider if needed,
+        // but the ViewModel having it is fine if we expose it or a method.
+        // For simplicity, I'll use the service from the container.
+        var builder = Handler?.MauiContext?.Services.GetService<IHtmlViewBuilderService>();
+        if (builder != null)
+        {
+            var views = builder.BuildViews(vm.StructuredBlocks);
+            foreach (var view in views)
+            {
+                ContentContainer.Children.Add(view);
+            }
+        }
     }
 
     private async void OnFavoriteClicked(object sender, EventArgs e)

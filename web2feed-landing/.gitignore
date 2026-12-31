@@ -1,0 +1,18 @@
+# Lokale Konfiguration mit echten Zugangsdaten niemals committen!
+config.php
+
+# Lokale Daten / Logs / Backups
+data/
+logs/
+*.log
+*.sqlite
+*.sqlite3
+*.sql.gz
+*.bak
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

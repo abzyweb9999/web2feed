@@ -1,4 +1,4 @@
-﻿# Implementation Plan — Tool-Based Extraction Pipeline
+# Implementation Plan — Tool-Based Extraction Pipeline
 
 > **Last updated**: May 8, 2026
 > **Status**: COMPLETED
@@ -86,3 +86,25 @@
 
 ### 6.5 Database Integrity
 - [x] **Schema Migrations**: Implement `MigrateSchemaAsync` to handle adding new columns to existing tables automatically.
+
+---
+
+## Phase 7 — Structured HTML Content & Dynamic Rendering ✅
+
+### 7.1 Platform-Agnostic Block Models ✅
+- [x] Create base model `HtmlContentBlock` and concrete subclasses (`ParagraphBlock`, `HeaderBlock`, `ListBlock`, `ImageBlock`, `DividerBlock`) to represent parsed HTML structures in a platform-agnostic way.
+- [x] Create `TextSegment` to capture formatting (bold, italic, links) within paragraphs.
+
+### 7.2 Parsers & Services ✅
+- [x] Build `HtmlViewBuilderService` implementing `IHtmlViewBuilderService` with `ParseHtml` and `DeserializeBlocks` logic.
+- [x] Build native MAUI view factory mapping (`BuildViews`) from structured blocks to UI layouts.
+
+### 7.3 Data Persistence & Pipeline Wiring ✅
+- [x] Update SQLite schema auto-migration in `AppDatabase.cs` to add `StructuredContent` to the `ExtractionResult` table.
+- [x] Wire `HtmlViewBuilderService` into `ExtractionService` to parse and serialize extracted content HTML.
+- [x] Add `GenerateDiff` in `ExtractionService` to generate line-by-line differences diffs for change detection updates.
+
+### 7.4 UI & Rendering Integration ✅
+- [x] Design dynamic `ContentContainer` vertical stack layout in `ResultDetailsPage.xaml`.
+- [x] Wire view code-behind to build and insert native controls dynamically from view model updates.
+- [x] Inject HTML rendering service into `ResultDetailsViewModel` and deserialize blocks upon loading result details.

@@ -47,6 +47,7 @@ public class AppDatabase
 
             // ExtractionResult updates
             await AddColumnIfMissingAsync("ExtractionResult", "ResultType", "TEXT");
+            await AddColumnIfMissingAsync("ExtractionResult", "StructuredContent", "TEXT");
 
             // ExecutionLog updates
             await AddColumnIfMissingAsync("ExecutionLog", "ContentHash", "TEXT");

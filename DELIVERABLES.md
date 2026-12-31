@@ -1,4 +1,4 @@
-﻿# 📦 AI Content Extractor — Deliverables Checklist
+# 📦 AI Content Extractor — Deliverables Checklist
 
 ## ✅ Complete Documentation Suite
 
@@ -102,12 +102,13 @@
 
 ---
 
-## ✅ Data Models (5 C# Classes)
+## ✅ Data Models (6 C# Classes)
 
 - [x] **ExtractionRequest.cs** — URL, description, schedule, timestamps, active status, notes
 - [x] **ExtractionWorkflow.cs** — Extraction rules JSON, version, confidence, AI response
-- [x] **ExtractionResult.cs** — Extracted data, title/description/content/link/image, read/favorite/duplicate, tags
+- [x] **ExtractionResult.cs** — Extracted data, title/description/content/link/image, read/favorite/duplicate, tags (includes StructuredContent JSON representation)
 - [x] **ExecutionLog.cs** — Status, errors, timing, counts, retry info, HTTP status code
+- [x] **HtmlBlocks.cs** — Structured content block types (Paragraphs, Spans, Lists, etc.)
 - [x] **RecipeResult.cs** — Legacy test model (Gemini experiment)
 
 ---
@@ -122,7 +123,7 @@
 
 ---
 
-## ✅ Services (6 files)
+## ✅ Services (7 files)
 
 - [x] **DatabaseService.cs** — Facade over 4 repositories, InitialiseAsync
 - [x] **GeminiService.cs** — Low-level REST API client (Gemini 2.5 Flash)
@@ -130,12 +131,13 @@
 - [x] **ExtractionService.cs** — Full extraction pipeline orchestrator
 - [x] **WebScrapingService.cs** — HTML fetch and rule engine
 - [x] **SchedulingService.cs** — Background extraction scheduler
+- [x] **HtmlViewBuilderService.cs** — Structured HTML content parser and dynamic MAUI view builder
 
 ---
 
 ## ✅ Supporting Infrastructure
 
-- [x] **Converters/ValueConverters.cs** — 3 XAML value converters
+- [x] **Converters/ValueConverters.cs** — 9 XAML value converters
 - [x] **App.xaml(.cs)** — Application class with DB initialization and startup scheduling
 - [x] **AppShell.xaml(.cs)** — Flyout navigation with 4 main routes
 - [x] **MauiProgram.cs** — DI configuration (data, HTTP, AI, extraction, scheduler, views)
@@ -147,14 +149,14 @@
 
 ### Files Summary
 ```
-Total Source Files:       38
+Total Source Files:       40
 Documentation Files:       8  (.md)
 UI Screens (XAML):         7  (7 app screens)
 Code-Behind (C#):          7
 ViewModels (C#):           7
-Data Models (C#):          5
+Data Models (C#):          6
 Data Layer (C#):           3
-Services (C#):             6
+Services (C#):             7
 Converters (C#):           1
 App Config (XAML/C#):      6  (App, AppShell, MauiProgram, .csproj)
 ```

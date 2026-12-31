@@ -90,9 +90,11 @@
 - Supports tool-based pipelines including `css_selector` and `change_detector`
 - Produces structured extraction results and content hashes
 
-#### Supported Extraction Methods
+#### Supported Extraction Methods & Parsing
 - **CSS Selectors**
 - **Change detection / content hashing**
+- **Line-by-line Diff Generator**: For change detection requests, subsequent changes generate a line-by-line comparison of differences (Before/After) against the previous content run.
+- **HTML Content Block Parsing**: Parses raw HTML strings into platform-agnostic, structured content blocks via `HtmlViewBuilderService`.
 - **Field extraction**
 - **Attribute extraction**
 - **Text cleanup**
@@ -118,6 +120,7 @@
 - **ViewModel**: ResultDetailsViewModel.cs
 - **Shows**:
   - Full result content and metadata
+  - **Structured Dynamic Content**: Rich-text HTML content parsed into blocks and dynamically rendered as native MAUI views (labels, bold/italic/hyperlink spans, frames, and dividers) using `IHtmlViewBuilderService`.
   - Source info and extracted link
   - Status indicators and confidence score
   - Related results

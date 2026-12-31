@@ -1,4 +1,4 @@
-﻿# AI Content Extractor
+# AI Content Extractor
 
 ## Overview
 
@@ -21,6 +21,9 @@ Instead of manually writing scrapers or APIs for each website, users simply:
 - **AI-Powered Extraction**: Gemini AI generates structured extraction workflows
 - **Automated Monitoring**: Background scheduler runs due requests hourly, daily, or weekly
 - **Self-Healing Logic**: Failed workflows are recovered automatically via Gemini
+- **Structured Content Parsing**: HTML content is structurally parsed into clean blocks (Paragraphs, Headers, Lists, Images, Dividers) for clean platform-agnostic presentation
+- **Dynamic HTML Rendering**: Parsed HTML blocks are dynamically rendered as native MAUI controls in the UI
+- **Smart Change Comparison**: Generates and stores a line-by-line differences view (Before vs. After) when page updates are detected
 - **Unified Feed**: Extracted content is displayed in a scrollable feed
 - **Workflow Management**: Users can create, edit, and manage extraction requests
 - **History & Tracking**: Execution history with status, errors, and timing
@@ -47,6 +50,7 @@ Instead of manually writing scrapers or APIs for each website, users simply:
 | **AI** | Google Gemini API (REST) | ✅ |
 | **HTTP** | HttpClient + IHttpClientFactory | ✅ |
 | **HTML Parsing** | HtmlAgilityPack + Fizzler | ✅ |
+| **HTML Rendering** | Custom HtmlViewBuilderService (native MAUI controls) | ✅ |
 | **Scheduling** | SchedulingService timer | ✅ |
 | **Secure Storage** | MAUI SecureStorage | ✅ |
 
@@ -72,13 +76,14 @@ User Input → Website Content → Gemini AI → Extraction Rules → App Execut
 
 3. **App Executes Workflow**
    - App applies the workflow locally using HtmlAgilityPack
-   - Results are parsed and saved to SQLite
-   - New items appear in the feed
+   - HTML content is parsed into structured blocks by `HtmlViewBuilderService`
+   - Results (including JSON-serialized structured content) are saved to SQLite
+   - New items appear in the feed, and tapping them displays native MAUI controls dynamically built from the structured blocks
 
 4. **Scheduled Re-execution**
    - SchedulingService checks due active requests every 15 minutes
    - Due requests are run automatically
-   - New or changed content is added to the feed
+   - New or changed content is added to the feed (with before/after diffs generated for changed content)
 
 5. **Error Recovery**
    - Failed extractions trigger Gemini recovery
@@ -115,6 +120,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed architecture and service wir
 - [x] Settings page with SecureStorage API key storage
 
 ### Phase 3 (Polish & Production)
+- [x] Structured HTML parsing & dynamic rendering
+- [x] Line-by-line before/after change diff generation
 - [ ] Retry policies (Polly)
 - [ ] Notifications on new results
 - [ ] Search and filter in feed

@@ -1,4 +1,4 @@
-﻿# AI Content Extractor — Project Summary
+# AI Content Extractor — Project Summary
 
 ## 🎯 Project Overview
 
@@ -34,11 +34,12 @@
 ✅ **ResultDetailsViewModel.cs** — Result detail and related results
 ✅ **SettingsViewModel.cs** — Secure key storage settings
 
-### Data Models (5 C# classes)
+### Data Models (6 C# classes)
 ✅ **ExtractionRequest.cs** — User request configuration
 ✅ **ExtractionWorkflow.cs** — AI-generation workflow rules
-✅ **ExtractionResult.cs** — Extracted content with metadata
+✅ **ExtractionResult.cs** — Extracted content with metadata (includes StructuredContent)
 ✅ **ExecutionLog.cs** — Execution history and monitoring
+✅ **HtmlBlocks.cs** — Structured content block models
 ✅ **RecipeResult.cs** — Legacy Gemini test model
 
 ### Data Layer (3 C# files)
@@ -46,16 +47,17 @@
 ✅ **IRepositories.cs** — Repository interfaces
 ✅ **Repositories.cs** — BaseRepository + concrete repos
 
-### Services (6 C# files)
+### Services (7 C# files)
 ✅ **DatabaseService.cs** — Repository facade
 ✅ **GeminiService.cs** — Gemini REST API client
 ✅ **GeminiIntegrationService.cs** — Workflow generation and recovery
 ✅ **ExtractionService.cs** — Full extraction pipeline orchestrator
 ✅ **WebScrapingService.cs** — HTML fetch and rule engine
 ✅ **SchedulingService.cs** — Background extraction scheduler
+✅ **HtmlViewBuilderService.cs** — Structured HTML parser and view builder
 
 ### Infrastructure
-✅ **ValueConverters.cs** — 5 XAML value converters
+✅ **ValueConverters.cs** — 9 XAML value converters
 ✅ **App.xaml(.cs)** — Database init and scheduler startup
 ✅ **AppShell.xaml(.cs)** — Flyout navigation and routes
 ✅ **MauiProgram.cs** — Dependency injection configuration
@@ -119,19 +121,21 @@
 5. **Self-Healing Recovery** — Gemini repairs broken AI workflows
 6. **Results Feed** — Card-based feed with AI/CHANGE/BASE badges
 7. **Result Details** — Detail view with metadata and actions
-8. **Execution History** — Track extraction runs and errors
-9. **Auto-Migration System** — Database schema updates without data loss
-10. **MVVM Data Binding** — ViewModels wired with INotifyPropertyChanged
-11. **Shell Navigation** — Flyout menu with Feed, Dashboard, Requests, Settings
-12. **Secure Settings** — API key stored securely via SecureStorage
-13. **Scheduling** — Background scheduler for due requests
-14. **Rule Engine** — HtmlAgilityPack-based extraction pipeline
+8. **Structured Content Rendering** — Dynamic generation of HTML content blocks via native controls
+9. **Line-by-line Change Diffs** — Before vs. After code difference viewer for monitored updates
+10. **Execution History** — Track extraction runs and errors
+11. **Auto-Migration System** — Database schema updates without data loss
+12. **MVVM Data Binding** — ViewModels wired with INotifyPropertyChanged
+13. **Shell Navigation** — Flyout menu with Feed, Dashboard, Requests, Settings
+14. **Secure Settings** — API key stored securely via SecureStorage
+15. **Scheduling** — Background scheduler for due requests
+16. **Rule Engine** — HtmlAgilityPack-based extraction pipeline
 
 ### In Progress 🔨
-15. **Dashboard analytics** — HomePage stats require live wiring
-16. **Notifications** — Not implemented yet
-17. **Search / Filter** — Not implemented yet
-18. **Export results** — Not implemented yet
+17. **Dashboard analytics** — HomePage stats require live wiring
+18. **Notifications** — Not implemented yet
+19. **Search / Filter** — Not implemented yet
+20. **Export results** — Not implemented yet
 
 ## 📊 Implementation Coverage
 
@@ -176,4 +180,4 @@ Background Scheduling      ✅ Done      100%
 
 **Status**: ✅ Core platform implemented — polish work remains
 **Next**: Wire HomePage analytics, add notifications, enable export
-**Date**: May 13, 2026
+**Date**: June 23, 2026

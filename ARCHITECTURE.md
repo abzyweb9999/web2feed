@@ -1,4 +1,4 @@
-﻿# Architecture — AI Content Extractor (Web2Feed)
+# Architecture — AI Content Extractor (Web2Feed)
 
 The application follows a modular, layered architecture designed to handle dynamic web extraction and AI-driven automation using .NET MAUI for cross-platform support (Android, iOS, macOS, Windows).
 
@@ -11,6 +11,7 @@ AiApiApp/
 │   ├── ExtractionWorkflow.cs            #   AI-generated extraction rules
 │   ├── ExtractionResult.cs              #   Extracted content results
 │   ├── ExecutionLog.cs                  #   Execution history/monitoring
+│   ├── HtmlBlocks.cs                    #   Structured HTML block types
 │   └── RecipeResult.cs                  #   Legacy Gemini test model
 ├── Data/                                # Database layer (sqlite-net-pcl)
 │   ├── AppDatabase.cs                   #   SQLite connection + table creation
@@ -22,7 +23,8 @@ AiApiApp/
 │   ├── GeminiIntegrationService.cs      #   Domain-level AI integration
 │   ├── ExtractionService.cs             #   Orchestrator (full pipeline)
 │   ├── WebScrapingService.cs            #   HTML fetching + rule engine
-│   └── SchedulingService.cs             #   Background extraction scheduler
+│   ├── SchedulingService.cs             #   Background extraction scheduler
+│   └── HtmlViewBuilderService.cs        #   HTML parser & native view builder
 ├── ViewModels/                          # MVVM ViewModels
 │   ├── BaseViewModel.cs                 #   INotifyPropertyChanged base
 │   ├── FeedViewModel.cs                 #   Feed page bindings
@@ -95,6 +97,11 @@ AiApiApp/
 - `ApplyRulesAsync()`: Rule engine using HtmlAgilityPack and Fizzler
 - Supports tool-based pipeline execution and change detection
 
+**HtmlViewBuilderService** (Structured Formatting) — `IHtmlViewBuilderService`
+- `ParseHtml()`: Parses raw HTML strings into structured, platform-agnostic `HtmlContentBlock` elements
+- `BuildViews()`: Maps lists of content blocks to native MAUI controls (`Label`, `Span`, `Frame`, `BoxView`, etc.) for rendering
+- `DeserializeBlocks()`: Deserializes the JSON representation of structured blocks from SQLite
+
 **SchedulingService** — `ISchedulingService`
 - Background timer checks every 15 minutes
 - Runs due active requests based on hourly/daily/weekly schedules
@@ -122,8 +129,9 @@ AiApiApp/
 **Models**:
 - `ExtractionRequest`
 - `ExtractionWorkflow`
-- `ExtractionResult`
+- `ExtractionResult` (includes `StructuredContent` for rich text blocks)
 - `ExecutionLog`
+- `HtmlContentBlock` (base class for `ParagraphBlock`, `HeaderBlock`, `ListBlock`, `ImageBlock`, `DividerBlock`)
 - `RecipeResult` (legacy)
 
 ## Dependency Injection (MauiProgram.cs — Actual)
@@ -140,6 +148,7 @@ builder.Services.AddSingleton<IDatabaseService, DatabaseService>();
 
 builder.Services.AddHttpClient("scraper");
 builder.Services.AddSingleton<IWebScrapingService, WebScrapingService>();
+builder.Services.AddSingleton<IHtmlViewBuilderService, HtmlViewBuilderService>();
 
 builder.Services.AddSingleton<GeminiService>();
 builder.Services.AddSingleton<IGeminiIntegrationService, GeminiIntegrationService>();

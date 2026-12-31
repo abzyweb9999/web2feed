@@ -1,4 +1,4 @@
-﻿# AI Content Extractor — Screen Walkthrough
+# AI Content Extractor — Screen Walkthrough
 
 > **Implementation Status**: All 7 app screens are implemented with XAML, code-behind, and ViewModels wired via DI.
 
@@ -107,6 +107,8 @@
 **File**: `Views/ResultDetailsPage.xaml` | **ViewModel**: `ResultDetailsViewModel`
 
 - Shows full result content, source metadata, and related results.
+- **Dynamic HTML Content Rendering**: Renders structural components of the HTML (paragraphs with bold/italic/hyperlink formatting, headers, bullets, numbers, images, dividers) as native MAUI views dynamically loaded on page binding.
+- **Change Diffing Display**: Displays line-by-line content comparisons (before/after modifications) for Change Detection results.
 - Supports favorite toggle and opening original links.
 
 ### 7️⃣ SETTINGS SCREEN

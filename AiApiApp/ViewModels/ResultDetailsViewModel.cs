@@ -12,15 +12,19 @@ namespace AiApiApp.ViewModels;
 public class ResultDetailsViewModel : BaseViewModel
 {
     private readonly IDatabaseService _db;
+    private readonly IHtmlViewBuilderService _viewBuilder;
 
     private ExtractionResult? _result;
     private ExtractionRequest? _sourceRequest;
     private ObservableCollection<ExtractionResult> _relatedResults = [];
     private ObservableCollection<FieldItem> _additionalFields = [];
+    private List<HtmlContentBlock> _structuredContent = [];
 
-    public ResultDetailsViewModel(IDatabaseService db)
+    public ResultDetailsViewModel(IDatabaseService db, IHtmlViewBuilderService viewBuilder)
     {
         _db = db;
+        _viewBuilder = viewBuilder;
+        _structuredContent = new List<HtmlContentBlock>();
         Title = "Result Details";
 
         LoadCommand = new Command<int>(async id => await LoadAsync(id));
@@ -113,6 +117,12 @@ public class ResultDetailsViewModel : BaseViewModel
         set => SetProperty(ref _additionalFields, value);
     }
 
+    public List<HtmlContentBlock> StructuredBlocks
+    {
+        get => _structuredContent;
+        set => SetProperty(ref _structuredContent, value);
+    }
+
     // ── Related results ───────────────────────────────────────────────────────
 
     public ObservableCollection<ExtractionResult> RelatedResults
@@ -175,6 +185,9 @@ public class ResultDetailsViewModel : BaseViewModel
             if (!string.IsNullOrWhiteSpace(Result.UserNotes))
                 fields.Add(new FieldItem { Label = "NOTES", Value = Result.UserNotes });
             AdditionalFields = new ObservableCollection<FieldItem>(fields);
+
+            // Load StructuredContent blocks
+            StructuredBlocks = _viewBuilder.DeserializeBlocks(Result.StructuredContent);
 
             // Sibling results (same request, not a duplicate, newest first, max 5)
             var siblings = await _db.Results.GetByRequestIdAsync(Result.RequestId);

@@ -69,3 +69,9 @@ project.lock.json
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+# Local environment & production secrets
+.env
+.env.*
+!.env.example
+web2feed-landing/config.php

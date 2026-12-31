@@ -67,6 +67,20 @@
                 </Frame>
             </VerticalStackLayout>
 
+            <!-- Structured Content -->
+            <VerticalStackLayout Spacing="8" IsVisible="{Binding StructuredBlocks.Count, Converter={StaticResource IntToBoolConverter}, ConverterParameter='0', Converter={StaticResource InverseBoolConverter}}">
+                <Label Text="CONTENT"
+                       FontSize="11"
+                       FontAttributes="Bold"
+                       TextColor="{StaticResource SecondaryDarkText}" />
+                <Frame Padding="15"
+                       BackgroundColor="{StaticResource SurfaceElevated}"
+                       BorderColor="{StaticResource Gray200}"
+                       CornerRadius="10">
+                    <VerticalStackLayout x:Name="ContentContainer" Spacing="5" />
+                </Frame>
+            </VerticalStackLayout>
+
             <!-- Additional Details (Dynamic based on extraction) -->
             <VerticalStackLayout Spacing="15">
                 <CollectionView ItemsSource="{Binding AdditionalFields}" SelectionMode="None">

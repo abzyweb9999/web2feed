@@ -1,0 +1,45 @@
+# Web2Feed Landingpage — Apache / Plesk Sicherheits- & Basis-Regeln
+# Hinweis: Auf Shared Hosting (Magenta Plesk) ggf. pruefen, ob mod_headers aktiv ist.
+
+Options -Indexes
+AddDefaultCharset UTF-8
+
+# Direkten Zugriff auf interne Konfigurations-, SQL- und Hilfsdateien sperren
+<FilesMatch "^(config\.php|config\.sample\.php|db\.php|i18n\.php|schema\.sql|README\.md|\.gitignore)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Versteckte Dateien (.git, .htaccess, .env etc.) sperren
+<FilesMatch "^\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Sicherheits-Header (ohne externe CDNs, nur Self-Ressourcen)
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self';"
+</IfModule>
+
+# Leichtes Browser-Caching fuer eigene statische Assets
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 7 days"
+    ExpiresByType application/javascript "access plus 7 days"
+    ExpiresByType text/javascript "access plus 7 days"
+    ExpiresByType image/svg+xml "access plus 30 days"
+</IfModule>

@@ -1,4 +1,4 @@
-﻿# Web2Feed (AiApiApp)
+# Web2Feed (AiApiApp)
 
 A .NET MAUI application that transforms any website into a personalized, structured API and newsfeed using Gemini AI.
 
@@ -25,6 +25,8 @@ The user provides a URL and a natural language description of what they want to 
 - ✅ Gemini API integration (GeminiService + GeminiIntegrationService with prompt templates)
 - ✅ ExtractionService orchestrator wired to DI
 - ✅ WebScrapingService HTML fetching and rule application implemented
+- ✅ `HtmlBlocks` and `HtmlViewBuilderService` implemented to parse extracted HTML into structured blocks and dynamically render native MAUI controls in the result details screen
+- ✅ Line-by-line before/after difference diff generator for change detection
 - ✅ Shell navigation with Flyout menu and registered routes
 - ✅ SchedulingService implemented and started at app startup
 - ✅ Settings page and MAUI SecureStorage for API key management
@@ -32,5 +34,6 @@ The user provides a URL and a natural language description of what they want to 
 ## Notes
 - `SchedulingService` checks due requests every 15 minutes for hourly/daily/weekly schedules.
 - `WebScrapingService.ApplyRulesAsync()` executes result extraction using HtmlAgilityPack and Fizzler.
+- `HtmlViewBuilderService` parses HTML content into structured blocks (e.g. bold/italic/link segments, lists, headers, images) and renders them dynamically as native MAUI controls inside `ResultDetailsPage`.
 - `GeminiService` retrieves the API key from SecureStorage rather than hardcoding it.
 - HomePage metrics are still placeholder UI and can be wired to live data.

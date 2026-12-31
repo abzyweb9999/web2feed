@@ -1,4 +1,4 @@
-﻿# Setup & Implementation Guide
+# Setup & Implementation Guide
 
 ## What Has Been Built
 
@@ -40,13 +40,14 @@ All ViewModels are implemented with full data binding support:
 6. **ResultDetailsViewModel.cs** — Load result detail and related items
 7. **SettingsViewModel.cs** — Manage secure Gemini API key storage
 
-### 📦 Data Models (5 files) ✅
+### 📦 Data Models (6 files) ✅
 
 1. **ExtractionRequest.cs** — URL, description, schedule, status, notes
 2. **ExtractionWorkflow.cs** — AI-generated extraction rules and metadata
-3. **ExtractionResult.cs** — Extracted item data, metadata, duplicate flags
+3. **ExtractionResult.cs** — Extracted item data, metadata (includes StructuredContent column), duplicate flags
 4. **ExecutionLog.cs** — Extraction history, timing, status, hashes
-5. **RecipeResult.cs** — Legacy Gemini test model
+5. **HtmlBlocks.cs** — Structured content block types (Paragraphs, Spans, Lists, etc.)
+6. **RecipeResult.cs** — Legacy Gemini test model
 
 ### 💾 Data Layer (3 files) ✅
 
@@ -54,7 +55,7 @@ All ViewModels are implemented with full data binding support:
 2. **IRepositories.cs** — Domain repository interfaces
 3. **Repositories.cs** — Generic base repository and concrete repos
 
-### ⚙️ Services (6 files) ✅
+### ⚙️ Services (7 files) ✅
 
 1. **DatabaseService.cs** — Repository facade and database initialization
 2. **GeminiService.cs** — Gemini REST client and SecureStorage key retrieval
@@ -62,6 +63,7 @@ All ViewModels are implemented with full data binding support:
 4. **ExtractionService.cs** — Pipeline orchestration and result persistence
 5. **WebScrapingService.cs** — HTML fetch and extraction rule execution
 6. **SchedulingService.cs** — Background due-request scheduler
+7. **HtmlViewBuilderService.cs** — Structured HTML content parser and dynamic MAUI view builder
 
 ### 🔧 Converters (1 file) ✅
 
@@ -97,6 +99,7 @@ AiApiApp/
 │   ├── ExtractionWorkflow.cs
 │   ├── ExtractionResult.cs
 │   ├── ExecutionLog.cs
+│   ├── HtmlBlocks.cs
 │   └── RecipeResult.cs
 ├── Data/
 │   ├── AppDatabase.cs
@@ -108,7 +111,8 @@ AiApiApp/
 │   ├── GeminiIntegrationService.cs
 │   ├── ExtractionService.cs
 │   ├── WebScrapingService.cs
-│   └── SchedulingService.cs
+│   ├── SchedulingService.cs
+│   └── HtmlViewBuilderService.cs
 ├── Converters/
 │   └── ValueConverters.cs
 ├── App.xaml(.cs)

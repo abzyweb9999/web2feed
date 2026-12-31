@@ -38,6 +38,7 @@ namespace AiApiApp
             // ── HTTP / Scraping ───────────────────────────────────────────────
             builder.Services.AddHttpClient("scraper");
             builder.Services.AddSingleton<IWebScrapingService, WebScrapingService>();
+            builder.Services.AddSingleton<IHtmlViewBuilderService, HtmlViewBuilderService>();
 
             // ── AI / Extraction ───────────────────────────────────────────────
             builder.Services.AddSingleton<GeminiService>();

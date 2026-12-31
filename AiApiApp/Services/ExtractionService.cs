@@ -22,16 +22,27 @@ public interface IExtractionService
 }
 
 /// <inheritdoc/>
-public class ExtractionService(
-    IDatabaseService db,
-    IWebScrapingService scraper,
-    IGeminiIntegrationService gemini,
-    ILogger<ExtractionService> logger) : IExtractionService
+public class ExtractionService : IExtractionService
 {
-    private readonly IDatabaseService _db = db;
-    private readonly IWebScrapingService _scraper = scraper;
-    private readonly IGeminiIntegrationService _gemini = gemini;
-    private readonly ILogger<ExtractionService> _logger = logger;
+    private readonly IDatabaseService _db;
+    private readonly IWebScrapingService _scraper;
+    private readonly IGeminiIntegrationService _gemini;
+    private readonly IHtmlViewBuilderService _viewBuilder;
+    private readonly ILogger<ExtractionService> _logger;
+
+    public ExtractionService(
+        IDatabaseService db,
+        IWebScrapingService scraper,
+        IGeminiIntegrationService gemini,
+        IHtmlViewBuilderService viewBuilder,
+        ILogger<ExtractionService> logger)
+    {
+        _db = db;
+        _scraper = scraper;
+        _gemini = gemini;
+        _viewBuilder = viewBuilder;
+        _logger = logger;
+    }
 
     /// <inheritdoc/>
     public async Task<ExecutionLog> RunAsync(
@@ -243,6 +254,12 @@ public class ExtractionService(
 
                 System.Diagnostics.Debug.WriteLine($"[ExtractionService.RunAIAssistedExtractionAsync] Processing result: Title='{title}', Link='{link}', IsDuplicate={isDuplicate}");
 
+                var contentHtml = raw.GetValueOrDefault("content");
+                var structuredBlocks = _viewBuilder.ParseHtml(contentHtml, request.WebsiteUrl);
+                var structuredContent = structuredBlocks.Any() 
+                    ? System.Text.Json.JsonSerializer.Serialize(structuredBlocks) 
+                    : null;
+
                 var result = new ExtractionResult
                 {
                     RequestId = request.Id,
@@ -250,7 +267,8 @@ public class ExtractionService(
                     ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
                     Title = title,
                     Description = raw.GetValueOrDefault("description"),
-                    Content = raw.GetValueOrDefault("content"),
+                    Content = contentHtml,
+                    StructuredContent = structuredContent,
                     Link = link,
                     ImageUrl = raw.GetValueOrDefault("image"),
                     ExtractedAt = DateTime.UtcNow,
@@ -335,16 +353,37 @@ public class ExtractionService(
             bool isFirstSuccess = !logs.Any(l => l.Status == "SUCCESS" && l.Id != log.Id);
 
             _logger.LogInformation("Changes detected for Request {RequestId}. Creating result entry. IsFirstSuccess: {IsFirstSuccess}", request.Id, isFirstSuccess);
-            
+
+            string contentForResult = "";
+            if (!isFirstSuccess)
+            {
+                // For CHANGE_DETECTED entries, generate diff against previous baseline
+                var previousResults = await _db.Results.GetByRequestIdAsync(request.Id);
+                var lastContent = previousResults
+                    .OrderByDescending(r => r.ExtractedAt)
+                    .FirstOrDefault()?.Content;
+
+                if (!string.IsNullOrEmpty(lastContent))
+                {
+                    contentForResult = GenerateDiff(lastContent, cleanedHtml);
+                }
+            }
+
+            var structuredBlocks = _viewBuilder.ParseHtml(contentForResult, request.WebsiteUrl);
+            var structuredContent = structuredBlocks.Any()
+                ? System.Text.Json.JsonSerializer.Serialize(structuredBlocks)
+                : null;
+
             var result = new ExtractionResult
             {
                 RequestId = request.Id,
                 ResultType = isFirstSuccess ? "BASELINE" : "CHANGE_DETECTED",
                 Title = isFirstSuccess ? "Initial Website Snapshot" : "Website Content Changed",
-                Description = isFirstSuccess 
-                    ? $"Baseline established for {request.WebsiteUrl}." 
+                Description = isFirstSuccess
+                    ? $"Baseline established for {request.WebsiteUrl}."
                     : $"Changes were detected at {request.WebsiteUrl}.",
-                Content = cleanedHtml,
+                Content = isFirstSuccess ? "" : contentForResult,
+                StructuredContent = structuredContent,
                 ExtractedAt = DateTime.UtcNow,
                 IsNew = true,
                 ConfidenceScore = 100,
@@ -666,23 +705,33 @@ public class ExtractionService(
             package.Workflow.Id = workflowId;
         }
 
-        // 3. Save Results
-        foreach (var raw in package.Results)
+        // 3. Save Results (only for AI-assisted extraction, not for change detection)
+        // For ChangeDetection, BASELINE entry will be created on first actual run
+        if (package.Request.Type != RequestType.ChangeDetection)
         {
-            var result = new ExtractionResult
+            foreach (var raw in package.Results)
             {
-                RequestId = requestId,
-                ResultType = package.Request.Type == RequestType.ChangeDetection ? "BASELINE" : "AI_EXTRACTED",
-                ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
-                Title = raw.GetValueOrDefault("title"),
-                Description = raw.GetValueOrDefault("description"),
-                Content = raw.GetValueOrDefault("content"),
-                Link = raw.GetValueOrDefault("link"),
-                ImageUrl = raw.GetValueOrDefault("image"),
-                ExtractedAt = DateTime.UtcNow,
-                IsNew = true
-            };
-            await _db.Results.AddAsync(result);
+                var contentHtml = raw.GetValueOrDefault("content");
+                var structuredBlocks = _viewBuilder.ParseHtml(contentHtml, package.Request.WebsiteUrl);
+                var structuredContent = structuredBlocks.Any() 
+                    ? System.Text.Json.JsonSerializer.Serialize(structuredBlocks) 
+                    : null;
+                var result = new ExtractionResult
+                {
+                    RequestId = requestId,
+                    ResultType = "AI_EXTRACTED",
+                    ExtractedData = System.Text.Json.JsonSerializer.Serialize(raw),
+                    Title = raw.GetValueOrDefault("title"),
+                    Description = raw.GetValueOrDefault("description"),
+                    Content = contentHtml,
+                    StructuredContent = structuredContent,
+                    Link = raw.GetValueOrDefault("link"),
+                    ImageUrl = raw.GetValueOrDefault("image"),
+                    ExtractedAt = DateTime.UtcNow,
+                    IsNew = true
+                };
+                await _db.Results.AddAsync(result);
+            }
         }
 
         // 4. Save Log
@@ -747,5 +796,37 @@ public class ExtractionService(
             _logger.LogError(ex, "Recovery failed for Request {RequestId}", request.Id);
             throw;
         }
+    }
+
+    private string GenerateDiff(string oldContent, string newContent)
+    {
+        if (string.IsNullOrEmpty(oldContent) || string.IsNullOrEmpty(newContent))
+            return "";
+
+        var oldLines = oldContent.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+        var newLines = newContent.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None);
+
+        var changes = new List<string>();
+        int maxLines = Math.Max(oldLines.Length, newLines.Length);
+
+        for (int i = 0; i < maxLines; i++)
+        {
+            var oldLine = i < oldLines.Length ? oldLines[i].Trim() : "";
+            var newLine = i < newLines.Length ? newLines[i].Trim() : "";
+
+            if (oldLine != newLine && (!string.IsNullOrEmpty(oldLine) || !string.IsNullOrEmpty(newLine)))
+            {
+                if (!string.IsNullOrEmpty(oldLine))
+                    changes.Add($"Vorher: {oldLine}");
+                if (!string.IsNullOrEmpty(newLine))
+                    changes.Add($"Nachher: {newLine}");
+                changes.Add("");
+            }
+
+            if (changes.Count > 30)
+                break;
+        }
+
+        return string.Join("\n", changes);
     }
 }

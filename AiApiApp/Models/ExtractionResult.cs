@@ -38,6 +38,12 @@ public class ExtractionResult
     public string? ImageUrl { get; set; }
 
     /// <summary>
+    /// Structured representation of the content (JSON-serialized List of HtmlContentBlock)
+    /// Used for rich-text rendering in the UI
+    /// </summary>
+    public string? StructuredContent { get; set; }
+
+    /// <summary>
     /// HTML snapshot of the website at extraction time (for debugging)
     /// Can be used to understand what the extraction engine saw
     /// Optional to save space
