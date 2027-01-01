@@ -6,6 +6,22 @@
 - **iOS / macOS:** Project targets exist in the `.csproj`, currently untested
 - **License:** [MIT](LICENSE)
 
+### Quick Links
+- **Download `v0.1.0-beta` (Android standalone APK & Windows x64 portable ZIP):** [GitHub Release `v0.1.0-beta`](https://github.com/abzyweb9999/web2feed/releases/tag/v0.1.0-beta)
+- **Android auto-updates via Obtainium:** Add the repository URL `https://github.com/abzyweb9999/web2feed` in [Obtainium](https://github.com/ImranR98/Obtainium) to track and install new APK releases automatically.
+- **2-Minute BYOK Setup Guide (DE/EN) & Hosted Cloud Waitlist (no API key needed):** [web2feed.mobilies.at](https://web2feed.mobilies.at/?utm_source=github&utm_medium=readme&utm_campaign=sprint1)
+
+---
+
+## Screenshots (Android v0.1.0-beta)
+
+Captured directly from the local Android API 35 emulator E2E test against real static websites (no mockups).
+
+| 1. Add Source in Plain Language | 2. Local Feed & RSS 2.0 Export | 3. Dashboard Overview |
+| :---: | :---: | :---: |
+| ![Add source in plain language — 30 items detected on Hacker News](docs/screenshots/add-source-natural-language.png) | ![Local feed with extracted items and Export RSS button](docs/screenshots/feed-and-rss-export.png) | ![Dashboard showing 4 sources, 61 extracted items, and 100% success rate](docs/screenshots/dashboard-61-items.png) |
+| Describe what to monitor in one sentence — 30 items detected on Hacker News without CSS selectors. | Extracted items stay locally on device and export cleanly to valid RSS 2.0 XML. | 4 active sources, 61 extracted items, 100% success rate in the `v0.1.0-beta` test run. |
+
 ---
 
 ## Why This Exists

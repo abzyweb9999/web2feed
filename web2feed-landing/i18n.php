@@ -49,6 +49,7 @@ function w2f_t(string $lang): array
 
             // Navigation
             'nav_usecases' => 'Anwendungsfälle',
+            'nav_screenshots' => 'Screenshots',
             'nav_diff' => 'Beispiel-Diff',
             'nav_byok' => 'BYOK-Guide',
             'nav_beta' => 'Beta-Liste',
@@ -72,16 +73,31 @@ function w2f_t(string $lang): array
             'status_error_generic' => 'Beim Speichern ist ein Fehler aufgetreten. Bitte versuche es später erneut.',
 
             // Hero
-            'hero_eyebrow' => 'Frühe Beta · Android & Windows',
+            'hero_eyebrow' => 'Open Source (MIT) · v0.1.0-beta · Android & Windows',
             'hero_headline' => 'Websites ohne RSS-Feed automatisch verfolgen — lokal, ohne Abo.',
             'hero_subline' => 'Beschreibe in einem Satz, was du überwachen willst (z. B. Bekanntmachungen, Jobs, Termine). Web2Feed erstellt den Feed, erkennt Design-Änderungen automatisch (Self-Healing) und zeigt dir genaue Vorher/Nachher-Diffs direkt auf Android oder Windows.',
             'trust_1' => 'BYOK · 0 € Abo',
             'trust_2' => 'Kein Docker-Server nötig',
             'trust_3' => 'Daten bleiben lokal am Gerät',
-            'trust_4' => 'Frühe Beta',
-            'cta_primary' => 'Zugang zur Beta sichern (Android / Windows)',
-            'cta_secondary' => '60-Sekunden-Demo ansehen',
-            'demo_note' => 'Demo-Video folgt nach Abschluss der laufenden App-Stabilisierung.',
+            'trust_4' => 'MIT Open Source',
+            'cta_download' => 'Download v0.1.0-beta (GitHub)',
+            'cta_waitlist' => 'Updates & Cloud-Warteliste (ohne eigenen Key)',
+            'hero_meta_builds' => 'Android Standalone-APK & Windows x64 Portable ZIP',
+            'hero_meta_source' => 'Quellcode auf GitHub (MIT)',
+            'hero_meta_shots' => 'Echte Screenshots ansehen',
+
+            // Screenshots
+            'shots_title' => 'Echte Screenshots aus dem Android-Test (v0.1.0-beta)',
+            'shots_subtitle' => 'Ohne Mockups — direkt aus dem lokalen Android-API-35-Emulator-Test mit echten statischen Websites.',
+            'shot1_title' => '1. Quelle per Satz anlegen',
+            'shot1_caption' => 'Beschreibe einfach, was du brauchst — hier erkennt Web2Feed auf Hacker News automatisch 30 Einträge ohne CSS-Selektoren.',
+            'shot1_alt' => 'Web2Feed Android-App: Neue Quelle in natürlicher Sprache anlegen mit 30 gefundenen Einträgen auf Hacker News',
+            'shot2_title' => '2. Lokaler Feed & RSS-2.0-Export',
+            'shot2_caption' => 'Extrahierte Einträge landen direkt lokal im Feed und lassen sich per „Export RSS“ als valides RSS 2.0 XML exportieren.',
+            'shot2_alt' => 'Web2Feed Android-App: Lokaler Feed mit extrahierten Einträgen und Export-RSS-Schaltfläche',
+            'shot3_title' => '3. Dashboard-Überblick',
+            'shot3_caption' => 'Verifizierter Emulator-Test (v0.1.0-beta): 4 aktive Quellen, 61 extrahierte Einträge und 100 % Erfolgsrate.',
+            'shot3_alt' => 'Web2Feed Android-App: Dashboard mit 4 Quellen, 61 extrahierten Einträgen und 100 Prozent Erfolgsrate',
 
             // Use-Cases
             'usecases_title' => 'Wofür Web2Feed im Alltag gedacht ist',
@@ -120,9 +136,11 @@ function w2f_t(string $lang): array
             'limits_card_point4' => 'Mobiles Hintergrund-Limit: Android und iOS drosseln Hintergrund-Abfragen im Energiespar-/Doze-Modus; exakte Takte hängen vom Betriebssystem ab.',
 
             // KI- & Lizenz-Transparenz
-            'transparency_title' => 'Transparenz: KI-Einsatz & geplante Open-Source-Lizenz',
+            'transparency_title' => 'Transparenz: KI-Einsatz & Open-Source-Lizenz (MIT)',
             'transparency_ai' => 'KI-Hinweis: Bei der Entwicklung von Web2Feed kam KI-Unterstützung zum Einsatz. Im Betrieb nutzt die App deinen eigenen Gemini-API-Key (Standardmodell: gemini-3.5-flash-lite) zur Erstellung und Selbstheilung von HTML-Extraktionsregeln.',
-            'transparency_oss' => 'Lizenzstatus: MIT-Lizenz vorbereitet (LICENSE im Repository enthalten; Veröffentlichung erfolgt nach finaler Git-History-Bereinigung und Freigabe). Noch kein öffentlicher Repository-Link vorhanden.',
+            'transparency_oss' => 'Open Source (MIT-Lizenz): Der vollständige Quellcode sowie das aktuelle Pre-Release v0.1.0-beta (Android Standalone-APK & Windows x64 Portable ZIP) sind öffentlich auf GitHub verfügbar.',
+            'transparency_repo_link' => 'GitHub-Repository (MIT)',
+            'transparency_release_link' => 'Release v0.1.0-beta herunterladen',
 
             // Wartelisten-Formular
             'form_title' => 'Auf die Beta-Liste setzen',
@@ -193,6 +211,7 @@ function w2f_t(string $lang): array
 
             // Navigation
             'nav_usecases' => 'Use Cases',
+            'nav_screenshots' => 'Screenshots',
             'nav_diff' => 'Sample Diff',
             'nav_byok' => 'BYOK Guide',
             'nav_beta' => 'Beta List',
@@ -216,16 +235,31 @@ function w2f_t(string $lang): array
             'status_error_generic' => 'Something went wrong while saving. Please try again later.',
 
             // Hero
-            'hero_eyebrow' => 'Early Beta · Android & Windows',
+            'hero_eyebrow' => 'Open Source (MIT) · v0.1.0-beta · Android & Windows',
             'hero_headline' => 'Track websites without an RSS feed — locally, no subscription.',
             'hero_subline' => 'Describe what you want to monitor in plain language (e.g., notices, jobs, schedules). Web2Feed turns it into a feed, attempts automatic self-healing when layouts change, and shows clear before/after diffs right on Android or Windows.',
             'trust_1' => 'BYOK · $0 Subscription',
             'trust_2' => 'No Docker server needed',
             'trust_3' => 'Data stays local on device',
-            'trust_4' => 'Early Beta',
-            'cta_primary' => 'Request beta access (Android / Windows)',
-            'cta_secondary' => 'Watch 60-second demo',
-            'demo_note' => 'Demo video will be added once the current stabilization sprint finishes.',
+            'trust_4' => 'MIT Open Source',
+            'cta_download' => 'Download v0.1.0-beta (GitHub)',
+            'cta_waitlist' => 'Updates & Cloud Waitlist (no API key)',
+            'hero_meta_builds' => 'Android standalone APK & Windows x64 portable ZIP',
+            'hero_meta_source' => 'Source code on GitHub (MIT)',
+            'hero_meta_shots' => 'View real screenshots',
+
+            // Screenshots
+            'shots_title' => 'Real screenshots from the Android test (v0.1.0-beta)',
+            'shots_subtitle' => 'No mockups — captured directly from the local Android API 35 emulator test against real static websites.',
+            'shot1_title' => '1. Add a source in plain language',
+            'shot1_caption' => 'Describe what you want to track — here Web2Feed automatically detects 30 items on Hacker News with zero CSS selectors.',
+            'shot1_alt' => 'Web2Feed Android app: Adding a new source in plain language with 30 detected items on Hacker News',
+            'shot2_title' => '2. Local feed & RSS 2.0 export',
+            'shot2_caption' => 'Extracted items appear in your local feed and can be exported as valid RSS 2.0 XML using the Export RSS button.',
+            'shot2_alt' => 'Web2Feed Android app: Local feed displaying extracted items and the Export RSS button',
+            'shot3_title' => '3. Dashboard overview',
+            'shot3_caption' => 'Verified emulator test (v0.1.0-beta): 4 active sources, 61 extracted items, and 100% success rate.',
+            'shot3_alt' => 'Web2Feed Android app: Dashboard showing 4 sources, 61 extracted items, and 100 percent success rate',
 
             // Use Cases
             'usecases_title' => 'Built for everyday sites without RSS',
@@ -264,9 +298,11 @@ function w2f_t(string $lang): array
             'limits_card_point4' => 'Mobile background limits: Android and iOS throttle background polling (Doze / battery optimization); exact intervals depend on the OS.',
 
             // AI & Open Source Transparency
-            'transparency_title' => 'Transparency: AI usage & planned open-source license',
+            'transparency_title' => 'Transparency: AI usage & open-source license (MIT)',
             'transparency_ai' => 'AI disclosure: AI assistance was used during development. At runtime, the app calls your own Gemini API key (default model: gemini-3.5-flash-lite) to create and self-heal HTML extraction rules.',
-            'transparency_oss' => 'License status: MIT License prepared (LICENSE file included in repository; public release follows final git history cleanup and approval). No public repository link yet.',
+            'transparency_oss' => 'Open Source (MIT License): The full source code and current pre-release v0.1.0-beta (Android standalone APK & Windows x64 portable ZIP) are publicly available on GitHub.',
+            'transparency_repo_link' => 'GitHub repository (MIT)',
+            'transparency_release_link' => 'Download release v0.1.0-beta',
 
             // Beta Waitlist Form
             'form_title' => 'Join the beta list',

@@ -432,6 +432,48 @@ main {
     color: var(--warn-text);
 }
 
+/* Screenshots Section */
+.screenshots-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+}
+
+.screenshot-card {
+    margin: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: var(--shadow);
+    display: flex;
+    flex-direction: column;
+}
+
+.screenshot-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1080 / 2400;
+    object-fit: contain;
+    background: var(--surface-muted);
+    border-bottom: 1px solid var(--border);
+}
+
+.screenshot-card figcaption {
+    padding: 0.95rem 1.05rem;
+    font-size: 0.9rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+}
+
+.screenshot-card figcaption strong {
+    display: block;
+    color: var(--text);
+    font-size: 0.96rem;
+    margin-bottom: 0.3rem;
+}
+
 /* Diff Section */
 .sample-badge {
     display: inline-block;
@@ -510,6 +552,15 @@ main {
 
 .transparency-box p {
     margin: 0.35rem 0 0;
+    overflow-wrap: anywhere;
+}
+
+.transparency-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.65rem;
+    margin-top: 0.65rem !important;
+    font-weight: 600;
 }
 
 /* Form */
@@ -759,6 +810,14 @@ main {
 
     .form-card {
         padding: 1.2rem;
+    }
+
+    .screenshots-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cta-row .btn {
+        width: 100%;
     }
 
     .steps-list {

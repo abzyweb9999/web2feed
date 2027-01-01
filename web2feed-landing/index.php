@@ -68,6 +68,39 @@ $deUrl = w2f_url('index.php', array_merge(['lang' => 'de'], $langParamsBase));
 $enUrl = w2f_url('index.php', array_merge(['lang' => 'en'], $langParamsBase));
 $impressumUrl = w2f_url('impressum.php', ['lang' => $lang]);
 $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
+
+$repoUrl = 'https://github.com/abzyweb9999/web2feed';
+$releaseUrl = 'https://github.com/abzyweb9999/web2feed/releases/tag/v0.1.0-beta';
+$siteUrlDe = 'https://web2feed.mobilies.at/';
+$siteUrlEn = 'https://web2feed.mobilies.at/?lang=en';
+$canonicalUrl = ($lang === 'en') ? $siteUrlEn : $siteUrlDe;
+$ogImageUrl = 'https://web2feed.mobilies.at/assets/screenshots/dashboard-61-items.png';
+
+$jsonLdData = [
+    '@context' => 'https://schema.org',
+    '@type' => 'SoftwareApplication',
+    'name' => 'Web2Feed (AiApi)',
+    'applicationCategory' => 'UtilitiesApplication',
+    'operatingSystem' => 'Android, Windows',
+    'softwareVersion' => '0.1.0-beta',
+    'license' => 'https://opensource.org/licenses/MIT',
+    'description' => $t['meta_desc'],
+    'inLanguage' => $t['html_lang'],
+    'url' => $canonicalUrl,
+    'downloadUrl' => $releaseUrl,
+    'codeRepository' => $repoUrl,
+    'screenshot' => [
+        'https://web2feed.mobilies.at/assets/screenshots/add-source-natural-language.png',
+        'https://web2feed.mobilies.at/assets/screenshots/feed-and-rss-export.png',
+        'https://web2feed.mobilies.at/assets/screenshots/dashboard-61-items.png',
+    ],
+    'offers' => [
+        '@type' => 'Offer',
+        'price' => '0',
+        'priceCurrency' => 'EUR',
+    ],
+];
+$jsonLd = json_encode($jsonLdData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
 ?>
 <!DOCTYPE html>
 <html lang="<?= w2f_e($t['html_lang']) ?>">
@@ -77,6 +110,25 @@ $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
     <title><?= w2f_e($t['page_title']) ?></title>
     <meta name="description" content="<?= w2f_e($t['meta_desc']) ?>">
     <meta name="referrer" content="strict-origin-when-cross-origin">
+    <link rel="canonical" href="<?= w2f_e($canonicalUrl) ?>">
+    <link rel="alternate" hreflang="de" href="<?= w2f_e($siteUrlDe) ?>">
+    <link rel="alternate" hreflang="en" href="<?= w2f_e($siteUrlEn) ?>">
+    <link rel="alternate" hreflang="x-default" href="<?= w2f_e($siteUrlDe) ?>">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="<?= w2f_e($t['page_title']) ?>">
+    <meta property="og:description" content="<?= w2f_e($t['meta_desc']) ?>">
+    <meta property="og:url" content="<?= w2f_e($canonicalUrl) ?>">
+    <meta property="og:image" content="<?= w2f_e($ogImageUrl) ?>">
+    <meta property="og:image:width" content="1080">
+    <meta property="og:image:height" content="2400">
+    <meta property="og:locale" content="<?= $lang === 'en' ? 'en_US' : 'de_AT' ?>">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="<?= w2f_e($t['page_title']) ?>">
+    <meta name="twitter:description" content="<?= w2f_e($t['meta_desc']) ?>">
+    <meta name="twitter:image" content="<?= w2f_e($ogImageUrl) ?>">
+    <?php if (is_string($jsonLd)): ?>
+    <script type="application/ld+json"><?= $jsonLd ?></script>
+    <?php endif; ?>
     <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
@@ -97,6 +149,7 @@ $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
 
             <nav class="header-nav" aria-label="Navigation">
                 <a href="#use-cases"><?= w2f_e($t['nav_usecases']) ?></a>
+                <a href="#screenshots"><?= w2f_e($t['nav_screenshots']) ?></a>
                 <a href="#diff"><?= w2f_e($t['nav_diff']) ?></a>
                 <a href="#byok-guide"><?= w2f_e($t['nav_byok']) ?></a>
                 <a href="#beta-form"><?= w2f_e($t['nav_beta']) ?></a>
@@ -133,10 +186,14 @@ $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
                 </ul>
 
                 <div class="cta-row">
-                    <a class="btn btn-primary" href="#beta-form"><?= w2f_e($t['cta_primary']) ?></a>
-                    <a class="btn btn-secondary" href="#diff"><?= w2f_e($t['cta_secondary']) ?></a>
+                    <a class="btn btn-primary" href="<?= w2f_e($releaseUrl) ?>" target="_blank" rel="noopener"><?= w2f_e($t['cta_download']) ?></a>
+                    <a class="btn btn-secondary" href="#beta-form"><?= w2f_e($t['cta_waitlist']) ?></a>
                 </div>
-                <p class="demo-note"><?= w2f_e($t['demo_note']) ?></p>
+                <p class="demo-note">
+                    <?= w2f_e($t['hero_meta_builds']) ?> ·
+                    <a href="<?= w2f_e($repoUrl) ?>" target="_blank" rel="noopener"><?= w2f_e($t['hero_meta_source']) ?></a> ·
+                    <a href="#screenshots"><?= w2f_e($t['hero_meta_shots']) ?></a>
+                </p>
             </div>
         </section>
 
@@ -165,8 +222,65 @@ $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
             </div>
         </section>
 
+        <!-- Real App Screenshots -->
+        <section id="screenshots" class="section">
+            <div class="container">
+                <div class="section-head">
+                    <h2><?= w2f_e($t['shots_title']) ?></h2>
+                    <p><?= w2f_e($t['shots_subtitle']) ?></p>
+                </div>
+
+                <div class="screenshots-grid">
+                    <figure class="screenshot-card">
+                        <img
+                            src="assets/screenshots/add-source-natural-language.png"
+                            alt="<?= w2f_e($t['shot1_alt']) ?>"
+                            width="1080"
+                            height="2400"
+                            loading="lazy"
+                            decoding="async"
+                        >
+                        <figcaption>
+                            <strong><?= w2f_e($t['shot1_title']) ?></strong>
+                            <span><?= w2f_e($t['shot1_caption']) ?></span>
+                        </figcaption>
+                    </figure>
+
+                    <figure class="screenshot-card">
+                        <img
+                            src="assets/screenshots/feed-and-rss-export.png"
+                            alt="<?= w2f_e($t['shot2_alt']) ?>"
+                            width="1080"
+                            height="2400"
+                            loading="lazy"
+                            decoding="async"
+                        >
+                        <figcaption>
+                            <strong><?= w2f_e($t['shot2_title']) ?></strong>
+                            <span><?= w2f_e($t['shot2_caption']) ?></span>
+                        </figcaption>
+                    </figure>
+
+                    <figure class="screenshot-card">
+                        <img
+                            src="assets/screenshots/dashboard-61-items.png"
+                            alt="<?= w2f_e($t['shot3_alt']) ?>"
+                            width="1080"
+                            height="2400"
+                            loading="lazy"
+                            decoding="async"
+                        >
+                        <figcaption>
+                            <strong><?= w2f_e($t['shot3_title']) ?></strong>
+                            <span><?= w2f_e($t['shot3_caption']) ?></span>
+                        </figcaption>
+                    </figure>
+                </div>
+            </div>
+        </section>
+
         <!-- Before / After Diff -->
-        <section id="diff" class="section">
+        <section id="diff" class="section section-alt">
             <div class="container">
                 <div class="section-head">
                     <span class="sample-badge"><?= w2f_e($t['diff_badge']) ?></span>
@@ -188,7 +302,7 @@ $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
         </section>
 
         <!-- Transparent BYOK & Honest Limits -->
-        <section class="section section-alt">
+        <section class="section">
             <div class="container">
                 <div class="section-head">
                     <h2><?= w2f_e($t['model_title']) ?></h2>
@@ -220,12 +334,17 @@ $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
                     <h3><?= w2f_e($t['transparency_title']) ?></h3>
                     <p><?= w2f_e($t['transparency_ai']) ?></p>
                     <p><strong><?= w2f_e($t['transparency_oss']) ?></strong></p>
+                    <p class="transparency-links">
+                        <a href="<?= w2f_e($releaseUrl) ?>" target="_blank" rel="noopener"><?= w2f_e($t['transparency_release_link']) ?></a>
+                        <span aria-hidden="true">·</span>
+                        <a href="<?= w2f_e($repoUrl) ?>" target="_blank" rel="noopener"><?= w2f_e($t['transparency_repo_link']) ?></a>
+                    </p>
                 </div>
             </div>
         </section>
 
         <!-- Beta Waitlist Form -->
-        <section id="beta-form" class="section">
+        <section id="beta-form" class="section section-alt">
             <div class="container">
                 <div class="section-head">
                     <h2><?= w2f_e($t['form_title']) ?></h2>
@@ -340,7 +459,7 @@ $privacyUrl = w2f_url('datenschutz.php', ['lang' => $lang]);
         </section>
 
         <!-- 4-Step BYOK Guide -->
-        <section id="byok-guide" class="section section-alt">
+        <section id="byok-guide" class="section">
             <div class="container">
                 <div class="section-head">
                     <h2><?= w2f_e($t['guide_title']) ?></h2>
