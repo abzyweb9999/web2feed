@@ -119,7 +119,8 @@ public class HomeViewModel : BaseViewModel
                         ? url
                         : $"Request #{log.RequestId}";
 
-                    var details = string.Equals(log.Status, "FAILED", StringComparison.OrdinalIgnoreCase)
+                    var details = (string.Equals(log.Status, "FAILED", StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(log.Status, "WARNING", StringComparison.OrdinalIgnoreCase))
                                   && !string.IsNullOrWhiteSpace(log.ErrorMessage)
                         ? log.ErrorMessage!
                         : $"{log.ResultsCount} result(s) ({log.NewResultsCount} new)";
@@ -151,6 +152,7 @@ public class HomeViewModel : BaseViewModel
             "SUCCESS" => Color.FromArgb("#4CAF50"),
             "FAILED"  => Color.FromArgb("#F44336"),
             "PARTIAL" => Color.FromArgb("#FF9800"),
+            "WARNING" => Color.FromArgb("#FF9800"),
             _         => Color.FromArgb("#9E9E9E"),
         };
 }

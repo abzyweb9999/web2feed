@@ -75,3 +75,10 @@ Thumbs.db
 .env.*
 !.env.example
 web2feed-landing/config.php
+
+# Mobile / signing / release artifacts
+releases/
+*.apk
+*.aab
+*.keystore
+*.jks

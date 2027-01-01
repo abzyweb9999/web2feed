@@ -24,10 +24,36 @@ public interface IExtractionService
     Task CommitTestRunAsync(TestResultPackage package, CancellationToken cancellationToken = default);
 }
 
+public sealed record NormalizedExtractedItem(
+    string? Title,
+    string? Description,
+    string? Content,
+    string? Link,
+    string? ImageUrl);
+
 /// <inheritdoc/>
 public class ExtractionService : IExtractionService
 {
     public const int MaxRecoveryFailures = 2;
+    public const string ZeroItemsWarningMessage =
+        "0 items extracted — page may render content via JavaScript (not supported without a headless browser) or matched no items.";
+
+    private static readonly string[] TitlePreferredKeys =
+        ["title", "headline", "heading", "name", "subject", "author", "quote"];
+
+    private static readonly string[] DescriptionPreferredKeys =
+        ["description", "summary", "content", "text", "quote", "body"];
+
+    private static readonly string[] LinkPreferredKeys =
+        ["link", "url", "href"];
+
+    private static readonly string[] ImagePreferredKeys =
+        ["image", "imageurl", "img", "src", "thumbnail"];
+
+    private static readonly HashSet<string> NonTextKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "link", "url", "href", "image", "imageurl", "img", "src", "thumbnail"
+    };
 
     private readonly IDatabaseService _db;
     private readonly IWebScrapingService _scraper;
@@ -228,8 +254,9 @@ public class ExtractionService : IExtractionService
             int newCount = 0;
             foreach (var raw in ruleResult.Results)
             {
-                var title = raw.GetValueOrDefault("title");
-                var link = raw.GetValueOrDefault("link");
+                var normalized = NormalizeExtractedItem(raw, baseUrl);
+                var title = normalized.Title;
+                var link = normalized.Link;
 
                 bool isDuplicate = false;
                 if (!string.IsNullOrEmpty(link))
@@ -241,7 +268,7 @@ public class ExtractionService : IExtractionService
                     isDuplicate = existingResults.Any(r => r.Title == title);
                 }
 
-                var contentHtml = raw.GetValueOrDefault("content");
+                var contentHtml = normalized.Content;
                 var structuredBlocks = _viewBuilder.ParseHtml(contentHtml, baseUrl);
                 var structuredContent = structuredBlocks.Any()
                     ? JsonSerializer.Serialize(structuredBlocks)
@@ -253,11 +280,11 @@ public class ExtractionService : IExtractionService
                     ResultType = "AI_EXTRACTED",
                     ExtractedData = JsonSerializer.Serialize(raw),
                     Title = title,
-                    Description = raw.GetValueOrDefault("description"),
+                    Description = normalized.Description,
                     Content = contentHtml,
                     StructuredContent = structuredContent,
                     Link = link,
-                    ImageUrl = raw.GetValueOrDefault("image"),
+                    ImageUrl = normalized.ImageUrl,
                     ExtractedAt = DateTime.UtcNow,
                     IsNew = !isDuplicate,
                     IsDuplicate = isDuplicate
@@ -272,11 +299,17 @@ public class ExtractionService : IExtractionService
             if (ruleResult.Results.Count > 0)
             {
                 request.RecoveryFailCount = 0;
+                log.Status = "SUCCESS";
+            }
+            else
+            {
+                log.Status = "WARNING";
+                log.ErrorMessage = ZeroItemsWarningMessage;
+                log.Notes = ZeroItemsWarningMessage;
             }
 
             log.ResultsCount = ruleResult.Results.Count;
             log.NewResultsCount = newCount;
-            log.Status = "SUCCESS";
             return log;
         }
         catch (Exception ex)
@@ -507,10 +540,17 @@ public class ExtractionService : IExtractionService
                 package.Trace.Add("Execution stopped by tool (e.g. change_detector).");
 
             package.Log.ResultsCount = package.Results.Count;
-            package.Log.Status = "SUCCESS";
-            package.Trace.Add(package.Results.Count > 0
-                ? $"Successfully extracted {package.Results.Count} items."
-                : "No items were extracted. The AI might need better instructions or the selectors might be incorrect.");
+            if (package.Results.Count > 0)
+            {
+                package.Log.Status = "SUCCESS";
+                package.Trace.Add($"Successfully extracted {package.Results.Count} items.");
+            }
+            else
+            {
+                package.Log.Status = "WARNING";
+                package.Log.ErrorMessage = ZeroItemsWarningMessage;
+                package.Trace.Add(ZeroItemsWarningMessage);
+            }
 
             package.Log.EndTime = DateTime.UtcNow;
             return package;
@@ -605,9 +645,27 @@ public class ExtractionService : IExtractionService
             int workflowId = await _db.Workflows.AddAsync(package.Workflow);
             package.Workflow.Id = workflowId;
 
+            int newCount = 0;
+            var seenLinks = new HashSet<string>(StringComparer.Ordinal);
+            var seenTitles = new HashSet<string>(StringComparer.Ordinal);
+
             foreach (var raw in package.Results)
             {
-                var contentHtml = raw.GetValueOrDefault("content");
+                var normalized = NormalizeExtractedItem(raw, package.Request.WebsiteUrl);
+                var title = normalized.Title;
+                var link = normalized.Link;
+
+                bool isDuplicate = false;
+                if (!string.IsNullOrEmpty(link))
+                {
+                    isDuplicate = !seenLinks.Add(link);
+                }
+                else if (!string.IsNullOrEmpty(title))
+                {
+                    isDuplicate = !seenTitles.Add(title);
+                }
+
+                var contentHtml = normalized.Content;
                 var structuredBlocks = _viewBuilder.ParseHtml(contentHtml, package.Request.WebsiteUrl);
                 var structuredContent = structuredBlocks.Any()
                     ? JsonSerializer.Serialize(structuredBlocks)
@@ -618,17 +676,25 @@ public class ExtractionService : IExtractionService
                     RequestId = requestId,
                     ResultType = "AI_EXTRACTED",
                     ExtractedData = JsonSerializer.Serialize(raw),
-                    Title = raw.GetValueOrDefault("title"),
-                    Description = raw.GetValueOrDefault("description"),
+                    Title = title,
+                    Description = normalized.Description,
                     Content = contentHtml,
                     StructuredContent = structuredContent,
-                    Link = raw.GetValueOrDefault("link"),
-                    ImageUrl = raw.GetValueOrDefault("image"),
+                    Link = link,
+                    ImageUrl = normalized.ImageUrl,
                     ExtractedAt = DateTime.UtcNow,
-                    IsNew = true
+                    IsNew = !isDuplicate,
+                    IsDuplicate = isDuplicate
                 };
                 await _db.Results.AddAsync(result);
+                if (!isDuplicate)
+                {
+                    newCount++;
+                }
             }
+
+            package.Log.ResultsCount = package.Results.Count;
+            package.Log.NewResultsCount = newCount;
         }
 
         package.Log.RequestId = requestId;
@@ -700,6 +766,113 @@ public class ExtractionService : IExtractionService
             _logger.LogWarning(ex, "Invalid scope selector '{Selector}' for Change Detection; falling back to full document.", cssSelector);
             return html;
         }
+    }
+
+    /// <summary>
+    /// Dynamically maps arbitrary Gemini-chosen field names (e.g. author/quote, title/price, heading/text)
+    /// into normalized Title, Description, Content, Link and ImageUrl values for preview, storage and RSS export.
+    /// </summary>
+    public static NormalizedExtractedItem NormalizeExtractedItem(
+        IDictionary<string, string>? raw,
+        string? sourceUrl = null)
+    {
+        if (raw == null || raw.Count == 0)
+            return new NormalizedExtractedItem(null, null, null, null, null);
+
+        var lookup = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in raw)
+        {
+            if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
+                lookup[kv.Key.Trim()] = kv.Value.Trim();
+        }
+
+        var link = FindFirst(lookup, LinkPreferredKeys).Value;
+        var imageUrl = FindFirst(lookup, ImagePreferredKeys).Value;
+        var content = FindFirst(lookup, ["content", "html"]).Value;
+
+        // 1. Title: preferred keys first, otherwise first short non-URL text field
+        var (titleKey, title) = FindFirst(lookup, TitlePreferredKeys);
+        if (string.IsNullOrWhiteSpace(title))
+        {
+            var shortCandidate = lookup.FirstOrDefault(kv =>
+                !NonTextKeys.Contains(kv.Key) &&
+                !kv.Key.Equals("content", StringComparison.OrdinalIgnoreCase) &&
+                !kv.Key.Equals("html", StringComparison.OrdinalIgnoreCase) &&
+                kv.Value.Length <= 160);
+
+            if (!string.IsNullOrWhiteSpace(shortCandidate.Value))
+            {
+                titleKey = shortCandidate.Key;
+                title = shortCandidate.Value;
+            }
+            else
+            {
+                var anyTextCandidate = lookup.FirstOrDefault(kv => !NonTextKeys.Contains(kv.Key));
+                if (!string.IsNullOrWhiteSpace(anyTextCandidate.Value))
+                {
+                    titleKey = anyTextCandidate.Key;
+                    title = anyTextCandidate.Value.Length > 160
+                        ? anyTextCandidate.Value[..157].TrimEnd() + "…"
+                        : anyTextCandidate.Value;
+                }
+            }
+        }
+
+        // 2. Description: preferred keys first (skipping whatever was already used for Title)
+        string? description = null;
+        string? descriptionKey = null;
+        foreach (var key in DescriptionPreferredKeys)
+        {
+            if (lookup.TryGetValue(key, out var val) &&
+                !string.Equals(key, titleKey, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(val, title, StringComparison.Ordinal))
+            {
+                descriptionKey = key;
+                description = val;
+                break;
+            }
+        }
+
+        // Fallback: combine all remaining non-empty non-URL fields (e.g. price, date, availability)
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            var extras = lookup
+                .Where(kv =>
+                    !NonTextKeys.Contains(kv.Key) &&
+                    !string.Equals(kv.Key, titleKey, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(kv.Value, title, StringComparison.Ordinal))
+                .Select(kv => kv.Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            if (extras.Count > 0)
+            {
+                description = string.Join(" · ", extras);
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(descriptionKey))
+        {
+            // Keep content-only duplicates neat: no change needed if description already filled
+        }
+
+        return new NormalizedExtractedItem(
+            Title: string.IsNullOrWhiteSpace(title) ? null : title,
+            Description: string.IsNullOrWhiteSpace(description) ? null : description,
+            Content: string.IsNullOrWhiteSpace(content) ? null : content,
+            Link: string.IsNullOrWhiteSpace(link) ? null : link,
+            ImageUrl: string.IsNullOrWhiteSpace(imageUrl) ? null : imageUrl);
+    }
+
+    private static (string? Key, string? Value) FindFirst(
+        IReadOnlyDictionary<string, string> lookup,
+        IEnumerable<string> keys)
+    {
+        foreach (var key in keys)
+        {
+            if (lookup.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val))
+                return (key, val);
+        }
+        return (null, null);
     }
 
     private static string BuildChangeSummary(string url, string diffText)

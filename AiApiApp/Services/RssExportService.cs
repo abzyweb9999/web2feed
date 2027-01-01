@@ -60,7 +60,7 @@ public class RssExportService(
                 sourceUrl = req.WebsiteUrl;
 
             var itemLink = EnsureAbsoluteHttpUrl(result.Link, sourceUrl, safeChannelLink);
-            var itemTitle = string.IsNullOrWhiteSpace(result.Title) ? "(no title)" : result.Title.Trim();
+            var itemTitle = BuildItemTitle(result, sourceUrl, itemLink);
             var descriptionText = BuildItemDescription(result);
             var pubDate = ToUtc(result.ExtractedAt).ToString("R", CultureInfo.InvariantCulture);
 
@@ -150,6 +150,23 @@ public class RssExportService(
             _logger.LogWarning(ex, "OS share sheet unavailable; RSS file saved at {FilePath}", filePath);
             return (false, filePath);
         }
+    }
+
+    private static string BuildItemTitle(ExtractionResult result, string? sourceUrl, string itemLink)
+    {
+        if (!string.IsNullOrWhiteSpace(result.Title))
+            return result.Title.Trim();
+
+        if (!string.IsNullOrWhiteSpace(result.Description))
+        {
+            var collapsed = System.Text.RegularExpressions.Regex.Replace(result.Description.Trim(), @"\s+", " ");
+            return collapsed.Length > 80 ? collapsed[..77].TrimEnd() + "…" : collapsed;
+        }
+
+        if (Uri.TryCreate(sourceUrl ?? itemLink, UriKind.Absolute, out var uri) && !string.IsNullOrWhiteSpace(uri.Host))
+            return uri.Host;
+
+        return "Web2Feed Update";
     }
 
     private static string BuildItemDescription(ExtractionResult result)

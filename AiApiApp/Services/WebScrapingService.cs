@@ -278,7 +278,39 @@ public class WebScrapingService(
 
         bool noscriptRequiresJs = JsRequiredMarkers.Any(m => noscriptText.Contains(m, StringComparison.OrdinalIgnoreCase));
 
-        if ((hasEmptySpaMount && visibleText.Length < 250) || (noscriptRequiresJs && visibleText.Length < 400))
+        // Sharpened <script>-dominated SPA heuristic (never blocks short static pages like example.com with 0 scripts)
+        var scriptNodes = doc.DocumentNode.SelectNodes("//script");
+        int inlineScriptChars = 0;
+        int externalScriptCount = 0;
+        if (scriptNodes != null)
+        {
+            foreach (var script in scriptNodes)
+            {
+                var typeAttr = script.GetAttributeValue("type", string.Empty).Trim();
+                bool isNonExecutable =
+                    !string.IsNullOrEmpty(typeAttr) &&
+                    !typeAttr.Contains("javascript", StringComparison.OrdinalIgnoreCase) &&
+                    !typeAttr.Equals("module", StringComparison.OrdinalIgnoreCase) &&
+                    !typeAttr.Equals("text/ecmascript", StringComparison.OrdinalIgnoreCase);
+
+                if (isNonExecutable)
+                    continue;
+
+                var srcAttr = script.GetAttributeValue("src", string.Empty).Trim();
+                if (!string.IsNullOrEmpty(srcAttr))
+                    externalScriptCount++;
+                else
+                    inlineScriptChars += (script.InnerText ?? string.Empty).Trim().Length;
+            }
+        }
+
+        bool scriptDominatedPage =
+            (inlineScriptChars >= 400 && visibleText.Length < 350 && inlineScriptChars > visibleText.Length * 2) ||
+            (externalScriptCount >= 1 && visibleText.Length < 60 && inlineScriptChars >= 0 && doc.DocumentNode.SelectSingleNode("//h1") == null);
+
+        if ((hasEmptySpaMount && visibleText.Length < 250) ||
+            (noscriptRequiresJs && visibleText.Length < 400) ||
+            scriptDominatedPage)
         {
             reason = "Seite benötigt JavaScript (SPA/Client-Rendering) — ohne Headless-Browser nicht auslesbar.";
             return ScrapingBlockKind.JavaScriptRequired;

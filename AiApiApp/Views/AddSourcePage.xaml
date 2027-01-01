@@ -137,10 +137,18 @@
             <!-- Test Status -->
             <Label Text="{Binding TestStatus}"
                    IsVisible="{Binding TestStatus, Converter={StaticResource StringNotEmptyConverter}}"
-                   TextColor="{StaticResource PrimaryDark}"
                    FontSize="13"
                    FontAttributes="Bold"
-                   HorizontalTextAlignment="Center" />
+                   HorizontalTextAlignment="Center">
+                <Label.Triggers>
+                    <DataTrigger TargetType="Label" Binding="{Binding IsTestWarning}" Value="True">
+                        <Setter Property="TextColor" Value="#D97706" />
+                    </DataTrigger>
+                    <DataTrigger TargetType="Label" Binding="{Binding IsTestWarning}" Value="False">
+                        <Setter Property="TextColor" Value="{StaticResource PrimaryDark}" />
+                    </DataTrigger>
+                </Label.Triggers>
+            </Label>
 
             <!-- Debug Area -->
             <VerticalStackLayout Spacing="5" IsVisible="{Binding TestStatus, Converter={StaticResource StringNotEmptyConverter}}">
@@ -192,8 +200,10 @@
                             <Frame Margin="0,0,0,10" Padding="12" BackgroundColor="{StaticResource SurfaceElevated}" BorderColor="Transparent">
                                 <VerticalStackLayout Spacing="5">
                                     <Label Text="{Binding [title]}" FontAttributes="Bold" TextColor="{StaticResource Gray950}" MaxLines="1" LineBreakMode="TailTruncation" />
-                                    <Label Text="{Binding [description]}" FontSize="12" TextColor="{StaticResource Gray600}" MaxLines="2" LineBreakMode="TailTruncation" />
-                                    <Label Text="{Binding [link]}" FontSize="10" TextColor="{StaticResource PrimaryDark}" />
+                                    <Label Text="{Binding [description]}" FontSize="12" TextColor="{StaticResource Gray600}" MaxLines="2" LineBreakMode="TailTruncation"
+                                           IsVisible="{Binding [description], Converter={StaticResource StringNotEmptyConverter}}" />
+                                    <Label Text="{Binding [link]}" FontSize="10" TextColor="{StaticResource PrimaryDark}"
+                                           IsVisible="{Binding [link], Converter={StaticResource StringNotEmptyConverter}}" />
                                 </VerticalStackLayout>
                             </Frame>
                         </DataTemplate>

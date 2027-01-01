@@ -95,16 +95,16 @@ function w2f_t(string $lang): array
 
             // Vorher / Nachher Diff
             'diff_title' => 'Der Aha-Moment: Zeilen-genaue Vorher/Nachher-Diffs',
-            'diff_badge' => 'Beispiel-Darstellung — vor Live-Schaltung durch echten Test-Diff ersetzen',
+            'diff_badge' => 'Echter Output der Web2Feed-Diff-Engine (lokal verifiziert)',
             'diff_subtitle' => 'Statt „Irgendetwas auf der Seite hat sich geändert“ zeigt dir Web2Feed konkret, welche Zeilen sich unterschieden haben.',
             'diff_before_label' => 'Vorher (Stand gestern)',
             'diff_after_label' => 'Nachher (Änderung erkannt)',
             'diff_before_line1' => 'Ordinationszeiten',
-            'diff_before_line2' => '- Montag: 08:00–12:00 Uhr',
-            'diff_before_line3' => '- Freitag: 08:00–11:00 Uhr',
+            'diff_before_line2' => 'Vorher: Montag: 08:00–12:00 Uhr',
+            'diff_before_line3' => 'Vorher: Freitag: 08:00–11:00 Uhr',
             'diff_after_line1' => 'Ordinationszeiten',
-            'diff_after_line2' => '+ Montag: 09:00–13:00 Uhr',
-            'diff_after_line3' => '+ Freitag: geschlossen (Urlaubsvertretung aktiv)',
+            'diff_after_line2' => 'Nachher: Montag: 09:00–13:00 Uhr',
+            'diff_after_line3' => 'Nachher: Freitag: geschlossen (Urlaubsvertretung aktiv)',
 
             // Transparentes Modell & Grenzen
             'model_title' => 'Warum 0 €? Was kann es — und was nicht?',
@@ -122,7 +122,7 @@ function w2f_t(string $lang): array
             // KI- & Lizenz-Transparenz
             'transparency_title' => 'Transparenz: KI-Einsatz & geplante Open-Source-Lizenz',
             'transparency_ai' => 'KI-Hinweis: Bei der Entwicklung von Web2Feed kam KI-Unterstützung zum Einsatz. Im Betrieb nutzt die App deinen eigenen Gemini-API-Key (Standardmodell: gemini-3.5-flash-lite) zur Erstellung und Selbstheilung von HTML-Extraktionsregeln.',
-            'transparency_oss' => 'Lizenzstatus: MIT-Open-Source geplant (nach Abschluss der Sicherheits-Bereinigung). Noch kein öffentlicher Repository-Link vorhanden.',
+            'transparency_oss' => 'Lizenzstatus: MIT-Lizenz vorbereitet (LICENSE im Repository enthalten; Veröffentlichung erfolgt nach finaler Git-History-Bereinigung und Freigabe). Noch kein öffentlicher Repository-Link vorhanden.',
 
             // Wartelisten-Formular
             'form_title' => 'Auf die Beta-Liste setzen',
@@ -239,16 +239,16 @@ function w2f_t(string $lang): array
 
             // Before / After Diff
             'diff_title' => 'The aha moment: line-by-line before/after diffs',
-            'diff_badge' => 'Sample illustration — replace with a real test diff before launch',
+            'diff_badge' => 'Real output from the Web2Feed diff engine (locally verified)',
             'diff_subtitle' => 'Instead of vague “something changed” alerts, Web2Feed highlights the exact lines that differed.',
             'diff_before_label' => 'Before (yesterday)',
             'diff_after_label' => 'After (change detected)',
-            'diff_before_line1' => 'Opening hours',
-            'diff_before_line2' => '- Monday: 08:00–12:00',
-            'diff_before_line3' => '- Friday: 08:00–11:00',
-            'diff_after_line1' => 'Opening hours',
-            'diff_after_line2' => '+ Monday: 09:00–13:00',
-            'diff_after_line3' => '+ Friday: closed (holiday cover active)',
+            'diff_before_line1' => 'Clinic Opening Hours',
+            'diff_before_line2' => 'Vorher: Monday: 08:00–12:00',
+            'diff_before_line3' => 'Vorher: Friday: 08:00–11:00',
+            'diff_after_line1' => 'Clinic Opening Hours',
+            'diff_after_line2' => 'Nachher: Monday: 09:00–13:00',
+            'diff_after_line3' => 'Nachher: Friday: closed (holiday cover active)',
 
             // Model & Honest Limits
             'model_title' => 'Why $0? What it can do — and what it cannot',
@@ -266,7 +266,7 @@ function w2f_t(string $lang): array
             // AI & Open Source Transparency
             'transparency_title' => 'Transparency: AI usage & planned open-source license',
             'transparency_ai' => 'AI disclosure: AI assistance was used during development. At runtime, the app calls your own Gemini API key (default model: gemini-3.5-flash-lite) to create and self-heal HTML extraction rules.',
-            'transparency_oss' => 'License status: MIT open source planned (after security cleanup). No public repository link yet.',
+            'transparency_oss' => 'License status: MIT License prepared (LICENSE file included in repository; public release follows final git history cleanup and approval). No public repository link yet.',
 
             // Beta Waitlist Form
             'form_title' => 'Join the beta list',

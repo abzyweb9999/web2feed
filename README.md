@@ -1,166 +1,144 @@
-# AI Content Extractor
+# Web2Feed (AiApi)
 
-## Overview
+**Turn static websites without an RSS feed into local feeds — described in plain language, with self-healing extraction and line-by-line diffs. Bring Your Own Gemini API Key (BYOK). No server. No Docker. No subscription.**
 
-**AI Content Extractor** (Web2Feed) is a cross-platform application built with **.NET MAUI** that transforms any website into an intelligent API using AI-powered automation. Users define what they want from a website in natural language, and the app uses Google's Gemini AI to extract, monitor, and deliver relevant content to a personalized news feed.
+- **Platforms (tested locally):** Android (standalone APK, tested on Android API 35 emulator) & Windows (`net8.0-windows10.0.19041.0`)
+- **iOS / macOS:** Project targets exist in the `.csproj`, currently untested
+- **License:** [MIT](LICENSE)
 
-## Core Concept
+---
 
-Instead of manually writing scrapers or APIs for each website, users simply:
-1. Tell the app what they want from a website (plain English)
-2. The app reads the website content
-3. Sends it to Gemini AI with the user's request
-4. Gemini returns a set of extraction rules the app can execute locally
-5. The app extracts the content and saves it in a personalized feed
-6. A scheduler runs due requests in the background
-7. If extraction breaks, the app self-heals via Gemini recovery
+## Why This Exists
 
-## Key Features
+Many useful websites — local clinics, municipal notice boards, clubs, small job boards, and niche announcements — still do not provide an RSS or Atom feed.
 
-- **Natural Language Requests**: Users describe extraction goals in plain English
-- **AI-Powered Extraction**: Gemini AI generates structured extraction workflows
-- **Automated Monitoring**: Background scheduler runs due requests hourly, daily, or weekly
-- **Self-Healing Logic**: Failed workflows are recovered automatically via Gemini
-- **Structured Content Parsing**: HTML content is structurally parsed into clean blocks (Paragraphs, Headers, Lists, Images, Dividers) for clean platform-agnostic presentation
-- **Dynamic HTML Rendering**: Parsed HTML blocks are dynamically rendered as native MAUI controls in the UI
-- **Smart Change Comparison**: Generates and stores a line-by-line differences view (Before vs. After) when page updates are detected
-- **Unified Feed**: Extracted content is displayed in a scrollable feed
-- **Workflow Management**: Users can create, edit, and manage extraction requests
-- **History & Tracking**: Execution history with status, errors, and timing
-- **Secure API Keys**: Gemini key storage via MAUI SecureStorage and a Settings page
+Existing options usually force a trade-off:
+- **Hosted monitoring SaaS** limits free plans heavily or charges monthly subscriptions.
+- **Self-hosted tools** like Changedetection.io or RSSHub are great and mature, but require Docker or a server to run.
+- **Manual CSS/XPath selectors** break whenever a site adjusts its layout.
 
-## Use Cases
+**Web2Feed (AiApi)** is a small, local-first **.NET 8 MAUI** app built for people who only want to monitor **static HTML websites** directly from their device.
 
-- **Corporate News Monitoring**: Track new content from company websites
-- **Doctor's Holiday Updates**: Monitor clinic site changes or holiday notices
-- **Job Boards**: Detect new job postings automatically
-- **Product Releases**: Watch for new product pages and announcements
-- **Real Estate**: Follow new listings or changes on property sites
-- **Sports Results**: Extract scores, schedules, and updates
-- **Price Tracking**: Monitor product prices and availability
+---
 
-## Technical Stack
+## Verified Status (v0.1.0-beta)
 
-| Layer | Technology | Status |
-|-------|-----------|--------|
-| **Language** | C# | ✅ |
-| **Framework** | .NET MAUI (.NET 8) | ✅ |
-| **UI** | XAML + MVVM | ✅ |
-| **Database** | SQLite (sqlite-net-pcl) | ✅ |
-| **AI** | Google Gemini API (REST) | ✅ |
-| **HTTP** | HttpClient + IHttpClientFactory | ✅ |
-| **HTML Parsing** | HtmlAgilityPack + Fizzler | ✅ |
-| **HTML Rendering** | Custom HtmlViewBuilderService (native MAUI controls) | ✅ |
-| **Scheduling** | SchedulingService timer | ✅ |
-| **Secure Storage** | MAUI SecureStorage | ✅ |
+- **5-site Android emulator E2E test (`pixel_7_-_api_35`):**
+  - `https://quotes.toscrape.com/` (SSR): **OK — 10 items**
+  - `https://books.toscrape.com/` (SSR): **OK — 20 items**
+  - `https://news.ycombinator.com/` (SSR): **OK — 30 items**
+  - `https://example.com/` (minimal static HTML): **OK — 1 item**
+  - `https://quotes.toscrape.com/js/` (JS-only SPA): **OK — 0 items, no crash, no hallucination**
+  - Combined RSS 2.0 export (`web2feed-all.xml`): **valid RSS 2.0 XML, 61 items, 19,742 bytes, 0 fatal crashes**
+- **Post-E2E polish (`T-006`):**
+  - Honest JS-SPA / 0-item warning status (never reports `"Success! Found 0 items."`) + sharpened `<script>`-dominated SPA detection that preserves minimal static pages like `example.com`.
+  - Dynamic field mapping for `Title`, `Description` (handles Gemini field names such as `author`/`quote`, `title`/`price`, `heading`/`text`) and smart RSS title fallbacks (never emits `(no title)`).
+  - Accurate `NewResultsCount` tracking on initial saves in `RECENT ACTIVITY`.
+  - Multi-line `Vorher:` / `Nachher:` diff engine verified locally (`ExtractComparableText` + `GenerateDiff`).
 
-## How It Works — User Flow
+---
 
+## What Works & What Deliberately Doesn't
+
+### What it does
+- **Plain-language monitoring:** Describe what you want to track in a sentence instead of writing CSS or XPath selectors.
+- **LLM-assisted extraction & self-healing:** Uses your own Gemini API key to generate HTML extraction workflows and attempt automatic recovery when markup changes.
+- **Before/after change diffs:** Preserves line breaks and highlights exact `Vorher:` / `Nachher:` line changes between snapshots.
+- **Local RSS 2.0 export:** Generates valid RSS 2.0 XML locally (`System.Xml.Linq`, zero extra NuGet packages) for individual sources or all sources combined and shares via the OS share sheet.
+- **Local storage & scheduling:** Stores feeds, rules, and results locally in SQLite and supports scheduled background checks *(subject to OS battery policies)*.
+
+### Honest limitations (by design)
+- **No headless browser / no JavaScript rendering:** Web2Feed uses `HttpClient` + `HtmlAgilityPack` / `Fizzler`. JavaScript-heavy single-page apps (SPAs) will not render properly and are flagged honestly.
+- **No anti-bot or login bypass:** Sites protected by Cloudflare challenges, CAPTCHAs, or authentication walls will fail. The app surfaces these errors instead of silently returning empty results.
+- **Mobile background limits:** On Android (and iOS), OS power-saving modes (e.g., Doze Mode) can delay strict polling intervals.
+- **Early-stage software:** Treat this as an early open-source beta under active stabilization. If you need 24/7 server polling or headless browser rendering, **Changedetection.io** in Docker is the better tool.
+
+---
+
+## Tech Stack
+
+- **App Framework:** .NET 8 MAUI (C#, MVVM — 7 XAML pages & ViewModels)
+- **Local Database:** SQLite (`sqlite-net-pcl`, with schema migrations)
+- **HTML Fetching & Parsing:** `HttpClient`, `HtmlAgilityPack`, `Fizzler.Systems.HtmlAgilityPack`
+- **RSS 2.0 Export:** Built-in `System.Xml.Linq.XDocument`
+- **AI Extraction & Self-Healing:** Google Gemini REST API (`gemini-3.5-flash-lite`, configurable via Preferences)
+- **Secret Storage:** `MAUI SecureStorage`
+
+---
+
+## Build from Source
+
+Requires the **.NET SDK** (verified locally with .NET SDK `9.0.316`) and the **.NET MAUI workload** (`maui-android`, `maui-windows`).
+
+### Android standalone APK (embedded assemblies)
+```powershell
+dotnet build AiApiApp/AiApiApp.csproj -f net8.0-android -p:EmbedAssembliesIntoApk=true
 ```
-User Input → Website Content → Gemini AI → Extraction Rules → App Execution → Feed
-                                    ↓
-                          (Error handling & Self-Healing)
+Output APK: `AiApiApp/bin/Debug/net8.0-android/com.companyname.aiapiapp-Signed.apk`
+
+### Windows
+```powershell
+dotnet build AiApiApp/AiApiApp.csproj -f net8.0-windows10.0.19041.0
 ```
+Output binary: `AiApiApp/bin/Debug/net8.0-windows10.0.19041.0/win10-x64/AiApiApp.exe`
 
-### Detailed Flow
+---
 
-1. **User Creates Request**
-   - Enter a website URL
-   - Describe what to extract
-   - Choose a schedule (hourly, daily, weekly)
+## Quick Start (BYOK Setup)
 
-2. **First Extraction**
-   - App fetches website HTML
-   - Sends HTML + user intent to Gemini
-   - Gemini returns extraction workflow JSON
+Web2Feed has **no central backend** and **no user account**. All requests go directly from your device to the target websites and to the Google Gemini API using your own key.
 
-3. **App Executes Workflow**
-   - App applies the workflow locally using HtmlAgilityPack
-   - HTML content is parsed into structured blocks by `HtmlViewBuilderService`
-   - Results (including JSON-serialized structured content) are saved to SQLite
-   - New items appear in the feed, and tapping them displays native MAUI controls dynamically built from the structured blocks
+1. **Install or build the app** using the commands above.
+2. **Create a Gemini API key:** Sign in at [Google AI Studio](https://aistudio.google.com/), go to **Get API key → Create API key**, and choose or create a Google Cloud project.
+3. **Configure the model:** Web2Feed defaults to **`gemini-3.5-flash-lite`** *(replacing the deprecated `gemini-2.5-flash`, which Google automatically routes to `gemini-3.5-flash-lite` as of December 1, 2026)*. Check current API quotas at [aistudio.google.com/rate-limit](https://aistudio.google.com/rate-limit) and current pricing at [ai.google.dev/gemini-api/docs/pricing](https://ai.google.dev/gemini-api/docs/pricing).
+4. **Add your key in Web2Feed:** Open **Settings → Gemini API Key**, paste your key, and save. It is stored locally in `MAUI SecureStorage`.
+5. **Add your first static site:** Enter the URL of a static HTML page, describe what you want extracted in one sentence, test the preview, and confirm to save.
 
-4. **Scheduled Re-execution**
-   - SchedulingService checks due active requests every 15 minutes
-   - Due requests are run automatically
-   - New or changed content is added to the feed (with before/after diffs generated for changed content)
+### Important Regional & Terms Note (Not Legal Advice)
 
-5. **Error Recovery**
-   - Failed extractions trigger Gemini recovery
-   - Broken workflows are replaced with corrected rules
-   - The system retries extraction with the recovered workflow
+Before using a Gemini API key, please review Google's current [Gemini API Additional Terms of Service](https://ai.google.dev/gemini-api/terms):
+- **EEA, Switzerland & UK:** Google's terms state that *"You may use only Paid Services when making API Clients available to users in the European Economic Area, Switzerland, or the United Kingdom."* If you are located in one of these regions, link a **Google Cloud Billing account** (with a budget alert if desired) rather than relying solely on the unpaid Free Tier.
+- **Age & Intended Use:** Google's terms state that users must be **18+**, and designate Google AI Studio / Gemini API for **professional or business purposes** rather than general consumer use.
+- **Training / Privacy:** According to Google's terms, prompts and responses under *Paid Services* (and for users in the EEA, Switzerland, and the UK) are **not** used to train Google's models. Outside those regions, the unpaid Free Tier permits Google to use data for product improvement and training.
+- **Never commit or share your API key publicly.**
 
-6. **Secure Settings**
-   - API key storage is handled in Settings via SecureStorage
-   - Settings page provides a safe place to manage the Gemini key
+*(Note: You are also responsible for respecting the terms of service and copyright rules of any website you monitor.)*
 
-## Architecture
+---
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for detailed architecture and service wiring.
+## Security & Privacy
 
-## Development Roadmap
+- **Local-first data:** Watched URLs, extraction workflows, snapshots, and diffs remain in a local SQLite database on your device.
+- **Encrypted key storage:** Your Gemini API key is saved using platform-backed `MAUI SecureStorage`.
+- **Direct API calls:** Requests to target websites and to the Gemini API leave your device directly — there is no Web2Feed proxy server.
+- **No telemetry:** The app does not include tracking or analytics SDKs.
 
-### Phase 1 (Core Infrastructure) ✅
-- [x] UI screens (7 XAML views with code-behind)
-- [x] Data models (5 C# classes)
-- [x] MVVM ViewModels (7 ViewModels)
-- [x] SQLite database layer (sqlite-net-pcl)
-- [x] Repository pattern (4 repositories + interfaces)
-- [x] DI configuration (MauiProgram.cs)
-- [x] Navigation (Shell + Flyout + routing)
-- [x] Value converters for UI bindings
-- [x] DatabaseService facade
+---
 
-### Phase 2 (AI & Extraction) ✅
-- [x] Gemini API client (GeminiService — REST + JSON)
-- [x] GeminiIntegrationService (workflow generation + recovery)
-- [x] ExtractionService orchestrator
-- [x] WebScrapingService — HTML fetching and rule application
-- [x] SchedulingService — background execution
-- [x] Settings page with SecureStorage API key storage
+## AI Transparency
 
-### Phase 3 (Polish & Production)
-- [x] Structured HTML parsing & dynamic rendering
-- [x] Line-by-line before/after change diff generation
-- [ ] Retry policies (Polly)
-- [ ] Notifications on new results
-- [ ] Search and filter in feed
-- [ ] Export results (CSV, JSON)
-- [ ] HomePage dashboard with live statistics
+- **Development:** AI coding tools were used to assist with development, refactoring, testing, and documentation.
+- **Runtime:** The app calls the user-supplied Google Gemini API key solely to generate/self-heal HTML extraction workflows and assist content extraction.
 
-### Phase 4 (Advanced)
-- [ ] Advanced scheduling (custom cron syntax)
-- [ ] Analytics dashboard
-- [ ] Cloud sync
-- [ ] Workflow sharing
+---
 
-## Getting Started
+## Roadmap
 
-### Prerequisites
-- .NET 8 SDK
-- Visual Studio 2022+ with MAUI workload
+*(Subject to real user feedback — no fixed delivery dates.)*
 
-### Running the App
-```bash
-# Windows
-dotnet build -t:Run -f net8.0-windows10.0.19041.0
+- [x] Stabilized release build & verified 5-site Android emulator E2E test
+- [x] Local RSS 2.0 export (per-source & combined)
+- [ ] Retry policies (Polly) for transient network errors
+- [ ] Local notifications when changes are detected
+- [ ] Search & filtering in the feed view
+- [ ] CSV / JSON export & expanded dashboard stats
 
-# Android
-dotnet build -t:Run -f net8.0-android
+---
 
-# iOS (macOS only)
-dotnet build -t:Run -f net8.0-ios
-```
+## Contributing & Feedback
 
-### NuGet Packages (Installed)
-- `Microsoft.Maui.Controls`
-- `sqlite-net-pcl` (1.9.172)
-- `SQLitePCLRaw.bundle_green` (2.1.8)
-- `Microsoft.Extensions.Http` (8.0.1)
-- `Microsoft.Extensions.Logging.Debug` (8.0.1)
-- `HtmlAgilityPack` (1.12.4)
-- `Fizzler.Systems.HtmlAgilityPack`
+Bug reports with concrete **non-private static example URLs** that break extraction are welcome. Please do not include personal data, private URLs, or API keys in issues or pull requests.
 
 ## License
 
-(To be determined)
+Licensed under the [MIT License](LICENSE).

@@ -23,6 +23,7 @@ public class AddRequestViewModel : BaseViewModel
     private TestResultPackage? _lastTestResult;
     private ObservableCollection<Dictionary<string, string>> _testResultsPreview = new();
     private string _testStatus = string.Empty;
+    private bool _isTestWarning;
     private bool _showDebug;
     private string _rawJsonPipeline = string.Empty;
     private string _executionTrace = string.Empty;
@@ -95,6 +96,18 @@ public class AddRequestViewModel : BaseViewModel
         get => _testStatus;
         set => SetProperty(ref _testStatus, value);
     }
+
+    public bool IsTestWarning
+    {
+        get => _isTestWarning;
+        set
+        {
+            if (SetProperty(ref _isTestWarning, value))
+                OnPropertyChanged(nameof(IsTestNormal));
+        }
+    }
+
+    public bool IsTestNormal => !IsTestWarning;
 
     public ObservableCollection<Dictionary<string, string>> TestResultsPreview
     {
@@ -181,6 +194,7 @@ public class AddRequestViewModel : BaseViewModel
         (SaveCommand as Command)?.ChangeCanExecute();
 
         ClearError();
+        IsTestWarning = false;
         TestStatus = SelectedType == RequestType.ChangeDetection
             ? "Preparing change detector..."
             : "Analysing website and generating rules...";
@@ -214,22 +228,46 @@ public class AddRequestViewModel : BaseViewModel
 
             if (_lastTestResult.Log.Status == "SUCCESS")
             {
-                IsTested = true;
                 if (SelectedType == RequestType.ChangeDetection)
                 {
+                    IsTested = true;
+                    IsTestWarning = false;
                     TestStatus = "Change detector ready! Save to enable monitoring.";
+                }
+                else if (_lastTestResult.Results.Count == 0)
+                {
+                    IsTested = false;
+                    IsTestWarning = true;
+                    TestStatus = ExtractionService.ZeroItemsWarningMessage;
                 }
                 else
                 {
+                    IsTested = true;
+                    IsTestWarning = false;
                     TestStatus = $"Success! Found {_lastTestResult.Results.Count} items.";
                     foreach (var item in _lastTestResult.Results.Take(5))
                     {
-                        TestResultsPreview.Add(item);
+                        var normalized = ExtractionService.NormalizeExtractedItem(item, request.WebsiteUrl);
+                        TestResultsPreview.Add(new Dictionary<string, string>
+                        {
+                            ["title"] = normalized.Title ?? string.Empty,
+                            ["description"] = normalized.Description ?? string.Empty,
+                            ["link"] = normalized.Link ?? string.Empty
+                        });
                     }
                 }
             }
+            else if (_lastTestResult.Log.Status == "WARNING")
+            {
+                IsTested = false;
+                IsTestWarning = true;
+                TestStatus = !string.IsNullOrWhiteSpace(_lastTestResult.Log.ErrorMessage)
+                    ? _lastTestResult.Log.ErrorMessage!
+                    : ExtractionService.ZeroItemsWarningMessage;
+            }
             else
             {
+                IsTestWarning = false;
                 ErrorMessage = _lastTestResult.Log.ErrorMessage ?? "Test run failed.";
                 TestStatus = "Test failed.";
             }
@@ -302,6 +340,7 @@ public class AddRequestViewModel : BaseViewModel
         _lastTestResult = null;
         TestResultsPreview.Clear();
         TestStatus = string.Empty;
+        IsTestWarning = false;
         RawJsonPipeline = string.Empty;
         ExecutionTrace = string.Empty;
         ShowDebug = false;
