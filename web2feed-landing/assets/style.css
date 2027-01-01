@@ -212,6 +212,10 @@ main {
     padding: 3rem 0;
 }
 
+section[id] {
+    scroll-margin-top: 92px;
+}
+
 .section-alt {
     background: var(--surface);
     border-top: 1px solid var(--border);
@@ -806,6 +810,10 @@ main {
 
     .section {
         padding: 2.25rem 0;
+    }
+
+    section[id] {
+        scroll-margin-top: 136px;
     }
 
     .form-card {
