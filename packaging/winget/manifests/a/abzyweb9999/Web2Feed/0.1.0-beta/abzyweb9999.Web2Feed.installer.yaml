@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+
+PackageIdentifier: abzyweb9999.Web2Feed
+PackageVersion: 0.1.0-beta
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+- RelativeFilePath: AiApiApp.exe
+  PortableCommandAlias: web2feed
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/abzyweb9999/web2feed/releases/download/v0.1.0-beta/web2feed-v0.1.0-beta-win-x64.zip
+  InstallerSha256: CF5E457FB89721AC9629C4C5804E0021FA556FE94C09739A20317F0426888C8A
+ManifestType: installer
+ManifestVersion: 1.9.0

@@ -8,6 +8,7 @@
 
 ### Quick Links
 - **Download `v0.1.0-beta` (Android standalone APK & Windows x64 portable ZIP):** [GitHub Release `v0.1.0-beta`](https://github.com/abzyweb9999/web2feed/releases/tag/v0.1.0-beta)
+- **Windows Scoop (portable x64):** `scoop install https://raw.githubusercontent.com/abzyweb9999/web2feed/main/scoop/web2feed.json`
 - **Android auto-updates via Obtainium:** Add the repository URL `https://github.com/abzyweb9999/web2feed` in [Obtainium](https://github.com/ImranR98/Obtainium) to track and install new APK releases automatically.
 - **2-Minute BYOK Setup Guide (DE/EN) & Hosted Cloud Waitlist (no API key needed):** [web2feed.mobilies.at](https://web2feed.mobilies.at/?utm_source=github&utm_medium=readme&utm_campaign=sprint1)
 

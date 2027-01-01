@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+
+PackageIdentifier: abzyweb9999.Web2Feed
+PackageVersion: 0.1.0-beta
+PackageLocale: en-US
+Publisher: abzyweb9999
+PublisherUrl: https://github.com/abzyweb9999
+PackageName: Web2Feed
+PackageUrl: https://web2feed.mobilies.at/
+License: MIT
+LicenseUrl: https://github.com/abzyweb9999/web2feed/blob/main/LICENSE
+ShortDescription: Turn static websites without an RSS feed into local feeds with plain-language rules, self-healing extraction, diffs, and RSS 2.0 export (BYOK Gemini API key).
+Moniker: web2feed
+Tags:
+- rss
+- feed
+- scraper
+- monitoring
+- byok
+- gemini
+- local-first
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

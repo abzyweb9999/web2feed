@@ -1,0 +1,20 @@
+{
+    "version": "0.1.0-beta",
+    "description": "Local-first .NET MAUI app that turns static websites without RSS into feeds using plain-language rules, self-healing extraction, diffs, and RSS 2.0 export (BYOK Gemini API key).",
+    "homepage": "https://web2feed.mobilies.at/?utm_source=scoop&utm_medium=manifest&utm_campaign=sprint1",
+    "license": "MIT",
+    "url": "https://github.com/abzyweb9999/web2feed/releases/download/v0.1.0-beta/web2feed-v0.1.0-beta-win-x64.zip",
+    "hash": "cf5e457fb89721ac9629c4c5804e0021fa556fe94c09739a20317f0426888c8a",
+    "bin": [
+        [
+            "AiApiApp.exe",
+            "web2feed"
+        ]
+    ],
+    "shortcuts": [
+        [
+            "AiApiApp.exe",
+            "Web2Feed"
+        ]
+    ]
+}
